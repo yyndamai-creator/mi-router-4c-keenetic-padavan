@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.12"
+VERSION = "1.2.13"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -82,9 +82,14 @@ class App:
         self.retranslate()
         # when a flow needs Breed entered by hand, show the illustrated modal
         flows.MANUAL_BREED_PROMPT = self._ask_breed
+        # when the unit's admin password isn't known, show the factory-reset help
+        flows.LOGIN_FAILED_PROMPT = self._ask_login_failed
         self.log.info(f"{APP} {VERSION} ready. Output: {OUT_DIR}")
         self._refresh_adapters()
         self._autofill_firmware()
+        # everything is built and populated -> reveal the fully-laid-out window
+        # (it was withdrawn during _build so the small half-built frame never flashes)
+        self.root.deiconify()
 
     def t(self, key):
         return i18n.tr(self.lang, key)
@@ -172,6 +177,9 @@ class App:
     # ---------------------------------------------------------------- layout
     def _build(self):
         self.root.title(f"{APP} {VERSION}")
+        # hide the window while we build it, so the user never sees the small
+        # half-laid-out frame flash before the real UI (revealed at the end of __init__)
+        self.root.withdraw()
         # open centred on the screen (not top-left / OS-cascaded)
         w, h = 1000, 820
         self.root.update_idletasks()
@@ -800,6 +808,61 @@ class App:
         win.grab_set()
         win.wait_window()
         return choice["v"]
+
+    def _ask_login_failed(self):
+        """Show the 'couldn't log in -> reset the router' help, from a worker
+        thread. Informational (one OK button); blocks until acknowledged."""
+        ev = threading.Event()
+        def show():
+            try:
+                self._factory_reset_dialog()
+            finally:
+                ev.set()
+        self.root.after(0, show)
+        ev.wait()
+
+    def _factory_reset_dialog(self):
+        """Illustrated help shown when the unit's admin password isn't known: how to
+        type the current one, or factory-reset the router. Runs on the Tk main
+        thread, blocks with wait_window."""
+        win = tk.Toplevel(self.root)
+        win.title(self.t("fr_title")); win.configure(bg=C_CANVAS)
+        win.minsize(540, 540); win.transient(self.root)
+        self._center(win, 600, 580)
+
+        hb = tk.Frame(win, bg=C_DANGER); hb.pack(fill="x")
+        tk.Label(hb, text="⚠  " + self.t("fr_title"), bg=C_DANGER, fg="#ffffff",
+                 font=(FONT, 15, "bold"), anchor="w").pack(fill="x", padx=18, pady=(14, 2))
+        tk.Label(hb, text=self.t("fr_intro"), bg=C_DANGER, fg="#ffe3e5", anchor="w",
+                 wraplength=556, justify="left", font=(FONT, 9)).pack(
+                     fill="x", padx=18, pady=(0, 14))
+
+        cv = tk.Canvas(win, bg=C_CANVAS, height=150, highlightthickness=0)
+        cv.pack(fill="x", padx=16, pady=(14, 4))
+        cv.bind("<Configure>", lambda e: self._draw_breed_art(cv, e.width))
+
+        steps = tk.Frame(win, bg=C_CANVAS); steps.pack(fill="x", padx=20, pady=(6, 4))
+        for i in range(1, 4):
+            row = tk.Frame(steps, bg=C_CANVAS); row.pack(fill="x", pady=3)
+            badge = tk.Label(row, text=str(i), bg=C_ACCENT, fg="#ffffff",
+                             font=(FONT, 10, "bold"), width=2)
+            badge.pack(side="left", padx=(0, 10), anchor="n")
+            tk.Label(row, text=self.t(f"fr_s{i}"), bg=C_CANVAS, fg=C_INK, anchor="w",
+                     justify="left", wraplength=476, font=(FONT, 10)).pack(
+                         side="left", fill="x", expand=True)
+
+        tk.Label(win, text=self.t("fr_note"), bg=C_CANVAS, fg=C_MUT, anchor="w",
+                 justify="left", wraplength=540, font=(FONT, 9)).pack(
+                     fill="x", padx=20, pady=(6, 4))
+
+        ft = tk.Frame(win, bg=C_CANVAS); ft.pack(fill="x", side="bottom")
+        self._dbtn(ft, self.t("fr_ok"), win.destroy, kind="accent").pack(
+            side="right", padx=16, pady=12)
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+        win.bind("<Escape>", lambda e: win.destroy())
+        win.update_idletasks()
+        win.grab_set()
+        win.wait_window()
 
     def _safety_gate(self, tgt, ad):
         """Run the model safety check before a destructive flash. Returns True to

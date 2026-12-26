@@ -12,6 +12,10 @@ from .rootshell import RootTelnet
 # Breed by hand" modal and returns True when the user confirms, False to cancel.
 # Left None by headless/CLI callers (they just wait for Breed).
 MANUAL_BREED_PROMPT = None
+# The GUI sets this to show a clear "couldn't log in -> factory-reset" help window
+# when the unit's admin password isn't known. Informational (no return value).
+# Left None by headless/CLI callers.
+LOGIN_FAILED_PROMPT = None
 
 
 def _stamp():
@@ -217,6 +221,8 @@ def convert_to_keenetic(adapter, out_dir, base_path, env_path, router_pass,
                     "password in 'Stock router password' and run Convert (or "
                     "Configure) again. If you don't know it, factory-reset the unit "
                     "first (hold RESET ~10 s while it is powered on), then retry.")
+            if LOGIN_FAILED_PROMPT is not None:
+                LOGIN_FAILED_PROMPT()
             return True
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
@@ -307,6 +313,8 @@ def configure_keenetic(adapter, admin_pass, cfg, log):
             cli.close()
             log.err("could not log in — type the unit's CURRENT admin password in "
                     "'Stock router password' and try again.")
+            if LOGIN_FAILED_PROMPT is not None:
+                LOGIN_FAILED_PROMPT()
             return False
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),

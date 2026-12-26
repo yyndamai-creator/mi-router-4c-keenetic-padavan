@@ -279,6 +279,18 @@ _EXTRA2 = {
                       "press Continue — the app will wait for Breed at 192.168.1.1.",
         "breed_continue": "Continue", "breed_cancel": "Cancel",
         "breed_reset": "RESET", "breed_power": "Power",
+        "fr_title": "Couldn't log in — reset the router",
+        "fr_intro": "This router already has an admin password and none of the ones "
+                    "entered matched. You have two choices:",
+        "fr_s1": "If you know the router's current admin password, type it in the "
+                 "«Stock router password» field and run it again.",
+        "fr_s2": "If you don't know it, factory-reset the router: with the power ON, "
+                 "press and hold RESET for about 10 seconds until it reboots, then let go.",
+        "fr_s3": "After the reset the router has no password — run Convert again and "
+                 "it will configure cleanly.",
+        "fr_note": "Your settings were not applied this time. Nothing was damaged — "
+                   "the router is on KeeneticOS and waiting.",
+        "fr_ok": "Got it",
     },
     "ru": {
         "backups": "🗄 Бэкапы", "batch": "⧉ Пакет", "verify": "✓ Проверить",
@@ -325,6 +337,19 @@ _EXTRA2 = {
                       "нажмите «Продолжить» — программа будет ждать Breed на 192.168.1.1.",
         "breed_continue": "Продолжить", "breed_cancel": "Отмена",
         "breed_reset": "RESET", "breed_power": "Питание",
+        "fr_title": "Не удалось войти — сбросьте роутер",
+        "fr_intro": "На этом роутере уже есть пароль администратора, и ни один из "
+                    "введённых не подошёл. Есть два пути:",
+        "fr_s1": "Если вы знаете текущий пароль администратора, впишите его в поле "
+                 "«Пароль стокового роутера» и запустите снова.",
+        "fr_s2": "Если не знаете — сбросьте роутер к заводским: при включённом питании "
+                 "зажмите RESET примерно на 10 секунд, пока он не перезагрузится, "
+                 "затем отпустите.",
+        "fr_s3": "После сброса у роутера нет пароля — запустите «Конвертировать» снова, "
+                 "и он настроится начисто.",
+        "fr_note": "Настройки в этот раз не применены. Ничего не повреждено — роутер "
+                   "на KeeneticOS и ждёт.",
+        "fr_ok": "Понятно",
     },
     "tr": {
         "backups": "🗄 Yedekler", "batch": "⧉ Toplu", "verify": "✓ Doğrula",
@@ -372,6 +397,18 @@ _EXTRA2 = {
                       "«Devam»a bas — program Breed'i 192.168.1.1'de bekleyecek.",
         "breed_continue": "Devam", "breed_cancel": "İptal",
         "breed_reset": "RESET", "breed_power": "Güç",
+        "fr_title": "Giriş yapılamadı — router'ı sıfırla",
+        "fr_intro": "Bu router'da zaten bir admin şifresi var ve girilenlerin hiçbiri "
+                    "tutmadı. İki seçeneğin var:",
+        "fr_s1": "Router'ın mevcut admin şifresini biliyorsan «Stok router şifresi» "
+                 "alanına yaz ve tekrar çalıştır.",
+        "fr_s2": "Bilmiyorsan router'ı fabrika ayarına döndür: güç AÇIKKEN RESET'e "
+                 "yaklaşık 10 saniye bas ve cihaz yeniden başlayana kadar tut, sonra bırak.",
+        "fr_s3": "Sıfırlamadan sonra router'ın şifresi olmaz — «Dönüştür»ü tekrar "
+                 "çalıştır, temiz şekilde yapılandırır.",
+        "fr_note": "Ayarlar bu sefer uygulanmadı. Hiçbir şey zarar görmedi — router "
+                   "KeeneticOS'ta ve bekliyor.",
+        "fr_ok": "Anladım",
     },
 }
 for _l in LANGS:
