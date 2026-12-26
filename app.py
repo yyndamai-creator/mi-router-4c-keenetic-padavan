@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -503,20 +503,30 @@ class App:
         threading.Thread(target=wrap, daemon=True).start()
 
     def _guide(self):
+        # If the guide is already open, just bring it to the front instead of
+        # stacking a second copy.
+        old = getattr(self, "_guide_win", None)
+        if old is not None and old.winfo_exists():
+            old.deiconify(); old.lift(); old.focus_set()
+            return
+
         tgt = self.target.get()
         common, steps = i18n.guide(self.lang, tgt)
         action = self.t("t_" + tgt)
 
         win = tk.Toplevel(self.root)
+        self._guide_win = win
         win.title(self.t("guide_title"))
         win.configure(bg=C_CANVAS)
         win.geometry("640x640")
         win.minsize(560, 480)
+        # transient but NOT grabbed: the window floats above the main window
+        # (so it never hides behind it) yet the main window stays fully
+        # clickable, so you can read a step and press Start / change the
+        # dropdown at the same time. grab_set() would have blocked all of that.
         win.transient(self.root)
-        try:
-            win.grab_set()
-        except Exception:
-            pass
+        win.bind("<Destroy>", lambda e: setattr(self, "_guide_win", None)
+                 if e.widget is win else None)
 
         # header band
         hb = tk.Frame(win, bg=C_HEAD); hb.pack(fill="x")
