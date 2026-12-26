@@ -88,10 +88,13 @@ powershell -ExecutionPolicy Bypass -File build-exe.ps1
 - **Padavan 3.4.3.9** (MI-4C) — альтернативная кастомная прошивка.
 - **Сток MiWiFi 2.14.506** (китайский) — чтобы вернуть перепрошитый роутер.
 
-Образы не лежат в репозитории (это сторонние сборки); берутся из публичных
-[репозитория образов xiv3r для Mi-4C](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
-и [репозитория Padavan irisvn](https://github.com/irisvn/Xiaomi-Padavan) и
-сверяются по SHA-256. Запускаете из исходников? `tools\fetch-firmware.ps1`
+Образы не лежат в репозитории (это сторонние сборки), но **продублированы в
+собственном релизе проекта [`firmware-assets`](../../releases/tag/firmware-assets)**,
+поэтому загрузка работает, даже если исходный репозиторий что-то переместит или
+удалит. Программа сначала берёт из нашего зеркала, затем из оригинальных
+[репозитория образов xiv3r](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
+и [репозитория Padavan irisvn](https://github.com/irisvn/Xiaomi-Padavan), сверяя
+SHA-256 у любого источника. Запускаете из исходников? `tools\fetch-firmware.ps1`
 скачает те же три. В любое поле можно подставить свой образ OpenWrt / ImmortalWrt
 или бэкап.
 

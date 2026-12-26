@@ -13,34 +13,50 @@ import os
 import sys
 import hashlib
 
+# Our own release that mirrors every image, so the tool keeps working even if an
+# upstream community repo renames or removes its release. This is the first source
+# we try; the upstream repo stays as a second source behind it.
+_OURS = ("https://github.com/yyndamai-creator/mi-router-4c-keenetic-padavan"
+         "/releases/download/firmware-assets/%s")
 _GH = "https://github.com/%s/releases/download/%s/%s"
 
-# slot -> (url, sha256 or None, human label). The images live in two public
-# community repos; each slot points straight at its release asset.
+# slot -> (filename, sha256, human label, [mirror urls, most-trusted first]).
+# Every slot lists our own mirror first and the upstream repo second; download()
+# tries them in order and verifies the sha256 whichever one answers.
 CATALOG = {
     "keenetic": (
-        _GH % ("xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder",
-               "kn2212-5.02.C.2.0-1", "Xiaomi_4C_5.2.2_5.02.C.2.0-1.bin"),
+        "Xiaomi_4C_5.2.2_5.02.C.2.0-1.bin",
         "5d4274958beff8628e711e9f6af9b8ef2787abeb58567e0ecb4a08b9a2860631",
-        "KeeneticOS 5.2.2 (5.02.C.2.0-1)"),
+        "KeeneticOS 5.2.2 (5.02.C.2.0-1)",
+        [_OURS % "Xiaomi_4C_5.2.2_5.02.C.2.0-1.bin",
+         _GH % ("xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder",
+                "kn2212-5.02.C.2.0-1", "Xiaomi_4C_5.2.2_5.02.C.2.0-1.bin")]),
     "padavan": (
-        _GH % ("irisvn/Xiaomi-Padavan", "v3.4.3.9", "MI-4C_3.4.3.9-099.trx"),
+        "MI-4C_3.4.3.9-099.trx",
         "04b977b6e9a7f2a1ba54ded24270b26d40dfcbbd974a579764ed12063122d1e6",
-        "Padavan 3.4.3.9 (MI-4C)"),
+        "Padavan 3.4.3.9 (MI-4C)",
+        [_OURS % "MI-4C_3.4.3.9-099.trx",
+         _GH % ("irisvn/Xiaomi-Padavan", "v3.4.3.9", "MI-4C_3.4.3.9-099.trx")]),
     "backup": (
-        _GH % ("xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder",
-               "r4cm-breed-0x50000", "MiWiFi_4C_2.14.506_Breed_0x50000.bin"),
+        "MiWiFi_4C_2.14.506_Breed_0x50000.bin",
         "2167a35db884c28ef59aac47042bd300f74564acc7f690698f84d2fd0edc5ff0",
-        "Stock MiWiFi 2.14.506 (Chinese)"),
+        "Stock MiWiFi 2.14.506 (Chinese)",
+        [_OURS % "MiWiFi_4C_2.14.506_Breed_0x50000.bin",
+         _GH % ("xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder",
+                "r4cm-breed-0x50000", "MiWiFi_4C_2.14.506_Breed_0x50000.bin")]),
 }
 
 
-def url_for(slot):
+def filename_for(slot):
     return CATALOG[slot][0]
 
 
-def filename_for(slot):
-    return CATALOG[slot][0].rsplit("/", 1)[-1]
+def urls_for(slot):
+    return list(CATALOG[slot][3])
+
+
+def url_for(slot):
+    return CATALOG[slot][3][0]
 
 
 def program_dir():
@@ -116,35 +132,50 @@ def discover():
 
 def download(slot, dest_dir, progress=None, log=None):
     """Download a catalogue image into dest_dir and verify its sha256.
-    progress(done, total) is called as bytes arrive. Returns the file path."""
+    Tries every mirror in turn (our own release first, then upstream), so one
+    source going away doesn't break the tool. progress(done, total) is called as
+    bytes arrive. Returns the file path."""
     import urllib.request
     if slot not in CATALOG:
         raise ValueError("unknown firmware slot: %s" % slot)
-    url, want, label = CATALOG[slot]
-    fn = filename_for(slot)
+    fn, want, label, urls = CATALOG[slot]
     os.makedirs(dest_dir, exist_ok=True)
     out = os.path.join(dest_dir, fn)
     if os.path.isfile(out) and want and _sha256(out) == want:
         if log: log.ok("%s already present and verified" % label)
         return out
-    if log: log.step("downloading %s ..." % label)
-    req = urllib.request.Request(url_for(slot), headers={"User-Agent": "xiaomi-flash-studio"})
-    with urllib.request.urlopen(req, timeout=60) as r, open(out, "wb") as f:
-        total = int(r.headers.get("Content-Length", 0))
-        done = 0
-        while True:
-            chunk = r.read(1 << 16)
-            if not chunk:
-                break
-            f.write(chunk); done += len(chunk)
-            if progress:
-                progress(done, total)
-    if want:
-        got = _sha256(out)
-        if got != want:
-            os.remove(out)
-            raise IOError("checksum mismatch for %s (got %s)" % (fn, got))
-        if log: log.ok("%s downloaded and verified" % label)
-    elif log:
-        log.ok("%s downloaded" % label)
-    return out
+
+    last_err = None
+    for i, url in enumerate(urls):
+        where = "mirror" if i == 0 else "backup source %d" % i
+        if log: log.step("downloading %s (%s) ..." % (label, where))
+        try:
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "xiaomi-flash-studio"})
+            with urllib.request.urlopen(req, timeout=60) as r, open(out, "wb") as f:
+                total = int(r.headers.get("Content-Length", 0))
+                done = 0
+                while True:
+                    chunk = r.read(1 << 16)
+                    if not chunk:
+                        break
+                    f.write(chunk); done += len(chunk)
+                    if progress:
+                        progress(done, total)
+            if want:
+                got = _sha256(out)
+                if got != want:
+                    raise IOError("checksum mismatch (got %s)" % got)
+                if log: log.ok("%s downloaded and verified" % label)
+            elif log:
+                log.ok("%s downloaded" % label)
+            return out
+        except Exception as e:                       # try the next mirror
+            last_err = e
+            try:
+                if os.path.isfile(out):
+                    os.remove(out)
+            except OSError:
+                pass
+            if log: log.warn("%s failed from %s: %s" % (label, where, e))
+    raise IOError("could not download %s from any source: %s" % (fn, last_err))

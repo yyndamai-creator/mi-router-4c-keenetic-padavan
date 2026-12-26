@@ -88,13 +88,15 @@ anything:
 - **Padavan 3.4.3.9** (MI-4C) — the alternative custom firmware.
 - **Stock MiWiFi 2.14.506** (Chinese) — to roll a converted router back.
 
-The images aren't committed to this repo (they're third-party builds); they're
-pulled from the public
+The images aren't committed to this repo (they're third-party builds), but they
+**are mirrored on this project's own [`firmware-assets`](../../releases/tag/firmware-assets)
+release**, so the download keeps working even if an upstream repo moves or removes
+its files. The tool pulls from our mirror first and falls back to the original
 [xiv3r Mi-4C image repo](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
-and [irisvn Padavan repo](https://github.com/irisvn/Xiaomi-Padavan) and checked
-against their SHA-256. Running from source? `tools\fetch-firmware.ps1` downloads
-the same three. You can still point any field at your own OpenWrt / ImmortalWrt
-or backup image instead.
+and [irisvn Padavan repo](https://github.com/irisvn/Xiaomi-Padavan), checking the
+SHA-256 whichever source answers. Running from source? `tools\fetch-firmware.ps1`
+downloads the same three. You can still point any field at your own OpenWrt /
+ImmortalWrt or backup image instead.
 
 ## How it works (short version)
 

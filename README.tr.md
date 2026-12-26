@@ -84,12 +84,15 @@ klasöründen otomatik alır — hiçbir şey seçmen gerekmez:
 - **Padavan 3.4.3.9** (MI-4C) — alternatif özel yazılım.
 - **Stok MiWiFi 2.14.506** (Çince) — dönüştürülen routerı geri almak için.
 
-İmajlar bu repoda tutulmuyor (üçüncü-taraf yapılar); halka açık
+İmajlar bu repoda tutulmuyor (üçüncü-taraf yapılar) ama **bu projenin kendi
+[`firmware-assets`](../../releases/tag/firmware-assets) release'inde yedeklenir**,
+böylece upstream bir repo dosyalarını taşısa ya da silse bile indirme çalışmaya
+devam eder. Araç önce bizim aynadan, sonra orijinal
 [xiv3r Mi-4C imaj reposundan](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
-ve [irisvn Padavan reposundan](https://github.com/irisvn/Xiaomi-Padavan) indirilir
-ve SHA-256 ile doğrulanır. Kaynaktan mı çalıştırıyorsun? `tools\fetch-firmware.ps1`
-aynı üçünü indirir. İstersen herhangi bir alana kendi OpenWrt / ImmortalWrt ya da
-yedek imajını da verebilirsin.
+ve [irisvn Padavan reposundan](https://github.com/irisvn/Xiaomi-Padavan) indirir,
+hangi kaynak yanıt verirse versin SHA-256 doğrular. Kaynaktan mı çalıştırıyorsun?
+`tools\fetch-firmware.ps1` aynı üçünü indirir. İstersen herhangi bir alana kendi
+OpenWrt / ImmortalWrt ya da yedek imajını da verebilirsin.
 
 ## Nasıl çalışır (kısaca)
 
