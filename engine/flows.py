@@ -253,3 +253,92 @@ def restore_network(adapter, log=None):
     net.unpin_host_route(breed.BREED_IP)
     net.set_dhcp(adapter)
     if log: log.ok("PC network restored to DHCP (internet back).")
+
+
+# ---------------------------------------------------------------- verification
+
+def verify_device(adapter, target, cfg=None, log=None):
+    """Re-check the router after a flash and return a result the GUI can show as a
+    pass/fail card. Does NOT change anything on the device.
+    Returns {'ok': bool, 'state': str, 'checks': [(label, ok, detail), ...]}."""
+    cfg = cfg or {}
+    if log: log.step("verifying the result ...")
+    st = device.detect(adapter, log)
+    state = st["state"]
+    checks = []
+
+    want = {"keenetic": "keenetic", "padavan": "padavan",
+            "breed": "breed"}.get(target)
+    # rollback can land on stock/keenetic/padavan/breed depending on the image;
+    # backup/configure don't change the running firmware.
+    if want:
+        checks.append((f"Device is running {want.capitalize()}",
+                       state == want, f"detected: {state}"))
+    else:
+        checks.append(("Device answers on the cable",
+                       state not in ("unknown", "ghost"), f"detected: {state}"))
+
+    if state == "ghost":
+        checks.append(("Not a ghost / half-written flash", False,
+                       "recovery needed - restore a backup via Breed"))
+
+    # for KeeneticOS, read back the live config and compare to what we asked for
+    if target in ("keenetic", "configure") and state == "keenetic":
+        try:
+            admin = (cfg.get("admin_pass") or "")
+            cli = keenetic.KeeneticCli(breed.BREED_IP, admin, breed.PC_IP, log=None)
+            w = cli.read_wifi()
+            cli.close()
+            if cfg.get("hostname"):
+                checks.append(("Hostname applied",
+                               w["hostname"] == cfg["hostname"],
+                               f"{w['hostname'] or '?'} (wanted {cfg['hostname']})"))
+            if cfg.get("ssid"):
+                checks.append(("Wi-Fi name (SSID) applied",
+                               w["ssid"] == cfg["ssid"],
+                               f"{w['ssid'] or '?'} (wanted {cfg['ssid']})"))
+        except Exception as e:
+            checks.append(("Could read the live config", False, str(e)))
+
+    ok = all(c[1] for c in checks) if checks else False
+    if log:
+        (log.ok if ok else log.warn)(
+            "verification: " + ("all checks passed" if ok else "some checks need a look"))
+    return {"ok": ok, "state": state, "model": st.get("model", ""), "checks": checks}
+
+
+# ---------------------------------------------------------------- model safety
+
+def model_safety(adapter, target, log=None):
+    """Before a flash, judge whether the connected board is one we can safely flash.
+    Returns {'level': 'ok'|'warn'|'block', 'model': str, 'state': str, 'msg': str}.
+    'warn' = proceed only with an explicit confirm; 'block' = don't flash."""
+    st = device.detect(adapter, log)
+    state, model = st["state"], (st.get("model") or "")
+    # Actions that don't write firmware are always fine.
+    if target in ("backup", "configure"):
+        return {"level": "ok", "model": model, "state": state, "msg": ""}
+    if state == "unknown":
+        return {"level": "block", "model": model, "state": state,
+                "msg": "No router answered on the cable. Check the cable/power, or "
+                       "enter Breed by hand, then detect again."}
+    if state == "ghost":
+        return {"level": "warn", "model": model, "state": state,
+                "msg": "The flash looks half-written (ghost). Restoring a backup is "
+                       "safer than writing a new firmware."}
+    if state == "stock":
+        up = model.upper()
+        if not any(k in up for k in device.KNOWN_MT7628):
+            return {"level": "warn", "model": model, "state": state,
+                    "msg": f"Model '{model}' is not in the known MT7628 list "
+                           f"({', '.join(sorted(device.KNOWN_MT7628))}). The bundled "
+                           f"Breed/images may be wrong for it - continue only if you "
+                           f"are sure this is an MT7628 board."}
+    if state == "breed":
+        title = breed.model_title(breed.PC_IP)
+        if title and not any(k in title.upper() for k in ("4C", "R4", "SEDY", "KN-13", "KN-14")):
+            return {"level": "warn", "model": title, "state": state,
+                    "msg": f"Breed reports '{title}', which doesn't look like a "
+                           f"Mi Router 4C / R4AC. Make sure the image matches the board."}
+        return {"level": "ok", "model": title or model, "state": state, "msg": ""}
+    return {"level": "ok", "model": model, "state": state, "msg": ""}

@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -123,6 +123,21 @@ class App:
         self.tx.append((b, key))
         return b
 
+    def _dbtn(self, parent, text, cmd, kind="secondary"):
+        """A button for throwaway dialogs: resolved text, NOT registered for
+        retranslation (so repeated dialog opens don't grow self.tx)."""
+        if kind == "accent":
+            bg, fg, abg = C_ACCENT, "#ffffff", C_ACCENT_D
+        elif kind == "ghost":
+            bg, fg, abg = C_CARD, C_ACCENT, "#e7f3ee"
+        else:
+            bg, fg, abg = "#e9efec", C_INK, "#dde7e2"
+        return tk.Button(parent, text=text, command=cmd, bg=bg, fg=fg,
+                         activebackground=abg, activeforeground=fg, relief="flat",
+                         bd=0, cursor="hand2",
+                         font=(FONT, 10, "bold" if kind == "accent" else "normal"),
+                         padx=14, pady=7, highlightthickness=0)
+
     def _lbl(self, parent, key=None, text=None, **kw):
         opts = dict(bg=kw.pop("bg", C_CARD), fg=kw.pop("fg", C_INK),
                     font=kw.pop("font", (FONT, 10)), anchor=kw.pop("anchor", "w"))
@@ -169,13 +184,16 @@ class App:
         bar = tk.Frame(body, bg=C_CARD, highlightbackground=C_BORDER, highlightthickness=1)
         bar.pack(side="bottom", fill="x")
         barin = tk.Frame(bar, bg=C_CARD); barin.pack(fill="x", padx=16, pady=10)
-        self.btn_start = self._btn(barin, "start", self._on_start, kind="accent", width=16)
+        self.btn_start = self._btn(barin, "start", self._on_start, kind="accent", width=13)
         self.btn_start.pack(side="left")
-        self._btn(barin, "finish", self._on_finish).pack(side="left", padx=6)
-        self._btn(barin, "open_out", lambda: os.startfile(OUT_DIR)).pack(side="left")
-        self._btn(barin, "info", self._guide, kind="ghost").pack(side="left", padx=6)
-        self._btn(barin, "help", self._help, kind="ghost").pack(side="left")
-        self.prog = ttk.Progressbar(barin, mode="indeterminate", length=160,
+        self._btn(barin, "batch", self._batch, kind="ghost").pack(side="left", padx=6)
+        self._btn(barin, "backups", self._backups, kind="ghost").pack(side="left")
+        self._btn(barin, "verify", self._on_verify, kind="ghost").pack(side="left", padx=6)
+        self._btn(barin, "finish", self._on_finish).pack(side="left")
+        self._btn(barin, "open_out", lambda: os.startfile(OUT_DIR)).pack(side="left", padx=6)
+        self._btn(barin, "info", self._guide, kind="ghost").pack(side="left")
+        self._btn(barin, "help", self._help, kind="ghost").pack(side="left", padx=6)
+        self.prog = ttk.Progressbar(barin, mode="indeterminate", length=120,
                                     style="Flat.Horizontal.TProgressbar")
         self.prog.pack(side="right", pady=4)
 
@@ -467,24 +485,63 @@ class App:
             return
         self._run(lambda: self._start_worker(tgt, ad, cfg, rpass))
 
+    def _ask_main(self, kind, title, msg):
+        """Ask the user a yes/no (or show an error) from a worker thread, safely.
+        Marshals the dialog onto the Tk main loop and blocks the worker for the answer."""
+        ev = threading.Event(); res = {"v": False}
+        def show():
+            try:
+                if kind == "yesno":
+                    res["v"] = messagebox.askyesno(title, msg)
+                else:
+                    messagebox.showerror(title, msg)
+            finally:
+                ev.set()
+        self.root.after(0, show)
+        ev.wait()
+        return res["v"]
+
+    def _safety_gate(self, tgt, ad):
+        """Run the model safety check before a destructive flash. Returns True to
+        proceed. Blocks (False) on an unknown/absent board; warns-and-asks on a
+        model we're not sure about."""
+        if tgt not in ("keenetic", "padavan", "rollback", "breed"):
+            return True
+        v = flows.model_safety(ad, tgt, self.log)
+        if v["level"] == "block":
+            self._ask_main("error", self.t("ms_block_t"), v["msg"])
+            return False
+        if v["level"] == "warn":
+            return self._ask_main("yesno", self.t("ms_title"),
+                                  v["msg"] + "\n\n" + self.t("ms_proceed") + "?")
+        return True
+
     def _start_worker(self, tgt, ad, cfg, rpass):
         try:
+            if not self._safety_gate(tgt, ad):
+                self.log.warn("stopped at the model check - nothing was written")
+                return
+            ok = False
             if tgt == "keenetic":
-                flows.convert_to_keenetic(ad, OUT_DIR, self.p_base.get().strip(),
-                                          self.p_env.get().strip() or None, rpass, cfg, self.log)
+                ok = flows.convert_to_keenetic(ad, OUT_DIR, self.p_base.get().strip(),
+                                               self.p_env.get().strip() or None, rpass, cfg, self.log)
             elif tgt == "padavan":
-                flows.convert_to_padavan(ad, OUT_DIR, self.p_pad.get().strip(), rpass, log=self.log)
+                ok = flows.convert_to_padavan(ad, OUT_DIR, self.p_pad.get().strip(), rpass, log=self.log)
             elif tgt == "rollback":
-                flows.rollback_to_stock(ad, OUT_DIR, self.p_backup.get().strip(),
-                                        self.v_pure.get(), rpass, self.log)
+                ok = flows.rollback_to_stock(ad, OUT_DIR, self.p_backup.get().strip(),
+                                             self.v_pure.get(), rpass, self.log)
             elif tgt == "configure":
-                flows.configure_keenetic(ad, self.v_admin.get().strip(), cfg, self.log)
+                ok = flows.configure_keenetic(ad, self.v_admin.get().strip(), cfg, self.log)
             elif tgt == "backup":
                 import time as _t
                 out = os.path.join(OUT_DIR, f"backup-{_t.strftime('%Y%m%d-%H%M%S')}.bin")
-                flows.backup_now(ad, out, self.log)
+                ok = flows.backup_now(ad, out, self.log)
             elif tgt == "breed":
-                flows.install_breed_on_stock(ad, rpass, self.log)
+                ok = flows.install_breed_on_stock(ad, rpass, self.log)
+            # post-flash verification screen for the flows that change firmware/config
+            if ok and tgt in ("keenetic", "padavan", "rollback", "configure"):
+                res = flows.verify_device(ad, tgt, cfg, self.log)
+                self.root.after(0, lambda: self._verify_dialog(res))
         except Exception as e:
             self.log.err(f"unexpected error: {e}")
 
@@ -502,7 +559,7 @@ class App:
                 self.root.after(0, lambda: self._set_busy(False))
         threading.Thread(target=wrap, daemon=True).start()
 
-    def _guide(self):
+    def _guide(self, target=None):
         # If the guide is already open, just bring it to the front instead of
         # stacking a second copy.
         old = getattr(self, "_guide_win", None)
@@ -510,9 +567,15 @@ class App:
             old.deiconify(); old.lift(); old.focus_set()
             return
 
-        tgt = self.target.get()
+        # target is None for the main Info button (use the chosen flow) or a
+        # literal flow name like "batch" when a dialog opens its own guide.
+        tgt = target or self.target.get()
         common, steps = i18n.guide(self.lang, tgt)
+        # action label: prefer the "t_<flow>" verb, fall back to the plain key
+        # (used by "batch", which has no t_ verb of its own).
         action = self.t("t_" + tgt)
+        if action == "t_" + tgt:
+            action = self.t(tgt)
 
         win = tk.Toplevel(self.root)
         self._guide_win = win
@@ -600,6 +663,270 @@ class App:
                     webbrowser.open("file:///" + p.replace("\\", "/"))
                 return
         messagebox.showinfo(APP, "See README next to the program.")
+
+    # ---------------------------------------------------------------- verify
+    def _on_verify(self):
+        if self.busy:
+            return
+        ad = self._adapter()
+        if not ad:
+            messagebox.showwarning(APP, self.t("pick_adapter")); return
+        tgt = self.target.get()
+        cfg = self._collect_cfg()
+        def work():
+            res = flows.verify_device(ad, tgt, cfg, self.log)
+            self.root.after(0, lambda: self._verify_dialog(res))
+        self._run(work)
+
+    def _verify_dialog(self, res):
+        win = tk.Toplevel(self.root)
+        win.title(self.t("vf_title")); win.configure(bg=C_CANVAS)
+        win.geometry("560x460"); win.minsize(480, 360); win.transient(self.root)
+        ok = res.get("ok")
+        band = C_ACCENT if ok else C_DANGER
+        hb = tk.Frame(win, bg=band); hb.pack(fill="x")
+        tk.Label(hb, text=("✓  " if ok else "⚠  ") + self.t("vf_pass" if ok else "vf_fail"),
+                 bg=band, fg="#ffffff", font=(FONT, 14, "bold"), anchor="w").pack(
+                     fill="x", padx=18, pady=14)
+        body = tk.Frame(win, bg=C_CANVAS); body.pack(fill="both", expand=True, padx=16, pady=12)
+        st = res.get("state", "?"); mdl = res.get("model", "")
+        self._lbl(body, text=f"{self.t('state')}: {st}" + (f"  ·  {mdl}" if mdl else ""),
+                  bg=C_CANVAS, fg=C_MUT, font=(FONT, 10)).pack(anchor="w", pady=(0, 8))
+        for label, good, detail in res.get("checks", []):
+            row = tk.Frame(body, bg=C_CARD, highlightbackground=C_BORDER, highlightthickness=1)
+            row.pack(fill="x", pady=3)
+            tk.Label(row, text="✓" if good else "✗", bg=C_CARD,
+                     fg=C_ACCENT if good else C_DANGER, font=(FONT, 13, "bold"),
+                     width=3).pack(side="left", pady=8)
+            tx = tk.Frame(row, bg=C_CARD); tx.pack(side="left", fill="x", expand=True, pady=6)
+            tk.Label(tx, text=label, bg=C_CARD, fg=C_INK, anchor="w",
+                     font=(FONT, 10, "bold")).pack(fill="x")
+            if detail:
+                tk.Label(tx, text=detail, bg=C_CARD, fg=C_MUT, anchor="w",
+                         font=(FONT, 9)).pack(fill="x")
+        ft = tk.Frame(win, bg=C_CANVAS); ft.pack(fill="x")
+        tk.Button(ft, text=self.t("close"), command=win.destroy, bg=C_ACCENT, fg="#fff",
+                  activebackground=C_ACCENT_D, relief="flat", bd=0, cursor="hand2",
+                  font=(FONT, 10, "bold"), padx=16, pady=7).pack(side="right", padx=16, pady=10)
+        win.bind("<Escape>", lambda e: win.destroy())
+
+    # ---------------------------------------------------------------- backups
+    def _backups(self):
+        old = getattr(self, "_bm_win", None)
+        if old is not None and old.winfo_exists():
+            old.deiconify(); old.lift(); return
+        win = tk.Toplevel(self.root); self._bm_win = win
+        win.title(self.t("bm_title")); win.configure(bg=C_CANVAS)
+        win.geometry("720x480"); win.minsize(640, 400); win.transient(self.root)
+        win.bind("<Destroy>", lambda e: setattr(self, "_bm_win", None)
+                 if e.widget is win else None)
+        hb = tk.Frame(win, bg=C_HEAD); hb.pack(fill="x")
+        tk.Label(hb, text=self.t("bm_title"), bg=C_HEAD, fg="#fff",
+                 font=(FONT, 14, "bold"), anchor="w").pack(fill="x", padx=16, pady=(12, 0))
+        tk.Label(hb, text=self.t("bm_intro"), bg=C_HEAD, fg="#bfe0d4", anchor="w",
+                 wraplength=680, justify="left", font=(FONT, 9)).pack(fill="x", padx=16, pady=(2, 12))
+
+        cols = ("file", "mac", "size", "type", "date")
+        tree = ttk.Treeview(win, columns=cols, show="headings", height=12)
+        for c, w in zip(cols, (240, 150, 80, 90, 120)):
+            tree.heading(c, text=self.t("bm_c_" + c)); tree.column(c, width=w, anchor="w")
+        tree.pack(fill="both", expand=True, padx=16, pady=(10, 6))
+        empty = self._lbl(win, "bm_none", bg=C_CANVAS, fg=C_MUT, font=(FONT, 10))
+
+        def human(n):
+            return f"{n/1024/1024:.1f} MB" if n >= 1024 * 1024 else f"{n//1024} KB"
+
+        def reload_list():
+            for i in tree.get_children():
+                tree.delete(i)
+            import glob, time as _t
+            files = sorted(glob.glob(os.path.join(OUT_DIR, "*.bin")),
+                           key=os.path.getmtime, reverse=True)
+            for p in files:
+                info = assets.image_info(p)
+                mac = info["mac"] or self.t("bm_mac_unknown")
+                date = _t.strftime("%Y-%m-%d %H:%M", _t.localtime(os.path.getmtime(p)))
+                tree.insert("", "end", iid=p,
+                            values=(os.path.basename(p), mac, human(info["size"]),
+                                    info["kind"], date))
+            if files:
+                empty.pack_forget()
+            else:
+                empty.pack(pady=8)
+
+        def selected():
+            s = tree.selection()
+            return s[0] if s else None
+
+        def do_restore():
+            p = selected()
+            if not p:
+                messagebox.showwarning(APP, self.t("bm_pick")); return
+            ad = self._adapter()
+            if not ad:
+                messagebox.showwarning(APP, self.t("pick_adapter")); return
+            if not messagebox.askyesno(APP, self.t("c_rollback") + "\n\n" + os.path.basename(p)):
+                return
+            rpass = self.v_rpass.get().strip()
+            def work():
+                flows.rollback_to_stock(ad, OUT_DIR, p, False, rpass, self.log)
+            self._run(work)
+
+        def do_delete():
+            p = selected()
+            if not p:
+                messagebox.showwarning(APP, self.t("bm_pick")); return
+            if not messagebox.askyesno(APP, self.t("bm_delete") + "?\n\n" + os.path.basename(p)):
+                return
+            try:
+                os.remove(p)
+            except OSError as e:
+                self.log.err(f"delete failed: {e}")
+            reload_list()
+
+        def do_backup():
+            ad = self._adapter()
+            if not ad:
+                messagebox.showwarning(APP, self.t("pick_adapter")); return
+            import time as _t
+            out = os.path.join(OUT_DIR, f"backup-{_t.strftime('%Y%m%d-%H%M%S')}.bin")
+            def work():
+                flows.backup_now(ad, out, self.log)
+                self.root.after(0, reload_list)
+            self._run(work)
+
+        bar = tk.Frame(win, bg=C_CANVAS); bar.pack(fill="x", padx=16, pady=(0, 12))
+        self._dbtn(bar, self.t("bm_restore"), do_restore, kind="accent").pack(side="left")
+        self._dbtn(bar, self.t("bm_backupnow"), do_backup).pack(side="left", padx=6)
+        self._dbtn(bar, self.t("bm_delete"), do_delete).pack(side="left")
+        self._dbtn(bar, self.t("bm_openfolder"), lambda: os.startfile(OUT_DIR)).pack(side="left", padx=6)
+        self._dbtn(bar, self.t("bm_refresh"), reload_list).pack(side="left")
+        reload_list()
+
+    # ---------------------------------------------------------------- batch
+    def _batch(self):
+        old = getattr(self, "_ba_win", None)
+        if old is not None and old.winfo_exists():
+            old.deiconify(); old.lift(); return
+        win = tk.Toplevel(self.root); self._ba_win = win
+        win.title(self.t("ba_title")); win.configure(bg=C_CANVAS)
+        win.geometry("700x560"); win.minsize(620, 480); win.transient(self.root)
+        win.bind("<Destroy>", lambda e: setattr(self, "_ba_win", None)
+                 if e.widget is win else None)
+        self._ba_stop = False
+
+        hb = tk.Frame(win, bg=C_HEAD); hb.pack(fill="x")
+        tk.Label(hb, text=self.t("ba_title"), bg=C_HEAD, fg="#fff",
+                 font=(FONT, 14, "bold"), anchor="w").pack(fill="x", padx=16, pady=(12, 0))
+        tk.Label(hb, text=self.t("ba_intro") + "\n" + self.t("ba_shared"), bg=C_HEAD,
+                 fg="#bfe0d4", anchor="w", wraplength=660, justify="left",
+                 font=(FONT, 9)).pack(fill="x", padx=16, pady=(2, 12))
+
+        # add-row form
+        add = tk.Frame(win, bg=C_CANVAS); add.pack(fill="x", padx=16, pady=(10, 4))
+        self._lbl(add, "ba_c_name", bg=C_CANVAS).pack(side="left")
+        e_name = tk.Entry(add, width=14, bg=C_FIELD, relief="flat",
+                          highlightbackground=C_BORDER, highlightthickness=1, font=(FONT, 10))
+        e_name.pack(side="left", padx=(4, 10), ipady=2)
+        self._lbl(add, "ba_c_chan", bg=C_CANVAS).pack(side="left")
+        e_chan = tk.Entry(add, width=5, bg=C_FIELD, relief="flat",
+                          highlightbackground=C_BORDER, highlightthickness=1, font=(FONT, 10))
+        e_chan.pack(side="left", padx=(4, 10), ipady=2)
+        self._lbl(add, "ba_c_mode", bg=C_CANVAS).pack(side="left")
+        cmb_mode = ttk.Combobox(add, state="readonly", width=8, values=["ap", "router"])
+        cmb_mode.current(0); cmb_mode.pack(side="left", padx=(4, 10))
+
+        cols = ("name", "chan", "mode", "status")
+        tree = ttk.Treeview(win, columns=cols, show="headings", height=9)
+        for c, w in zip(cols, (240, 90, 120, 180)):
+            tree.heading(c, text=self.t("ba_c_" + c)); tree.column(c, width=w, anchor="w")
+        tree.pack(fill="both", expand=True, padx=16, pady=(6, 6))
+
+        CHANS = ["1", "6", "11"]
+
+        def prefill():
+            n = len(tree.get_children()) + 1
+            e_name.delete(0, "end"); e_name.insert(0, f"ap{n}")
+            e_chan.delete(0, "end"); e_chan.insert(0, CHANS[(n - 1) % 3])
+        prefill()
+
+        def add_row():
+            name = e_name.get().strip() or f"ap{len(tree.get_children())+1}"
+            chan = e_chan.get().strip() or "1"
+            tree.insert("", "end", values=(name, chan, cmb_mode.get(), self.t("ba_st_wait")))
+            prefill()
+
+        def remove_row():
+            for i in tree.selection():
+                tree.delete(i)
+
+        self._dbtn(add, self.t("ba_add"), add_row, kind="accent").pack(side="left", padx=(4, 6))
+        self._dbtn(add, self.t("ba_remove"), remove_row).pack(side="left")
+
+        status = self._lbl(win, text="", bg=C_CANVAS, fg=C_MUT, font=(FONT, 10))
+        status.pack(anchor="w", padx=16)
+
+        def set_status(iid, key):
+            vals = list(tree.item(iid, "values")); vals[3] = self.t(key)
+            tree.item(iid, values=vals)
+
+        def run_batch():
+            # shared validation from the main window
+            ok, _why = assets.check_keenetic_base(self.p_base.get().strip())
+            if not ok:
+                messagebox.showerror(APP, self.t("ba_need_image")); return
+            base = self._collect_cfg()
+            if not (base["ssid"] and base["wifi_pass"]):
+                messagebox.showerror(APP, self.t("ba_need_wifi")); return
+            iids = tree.get_children()
+            if not iids:
+                messagebox.showerror(APP, self.t("ba_need_rows")); return
+            ad = self._adapter()
+            if not ad:
+                messagebox.showwarning(APP, self.t("pick_adapter")); return
+            rpass = self.v_rpass.get().strip()
+            self._ba_stop = False
+
+            def work():
+                good = bad = 0
+                for iid in iids:
+                    if self._ba_stop:
+                        break
+                    name, chan, mode, _ = tree.item(iid, "values")
+                    cont = self._ask_main("yesno", self.t("ba_title"),
+                                          self.t("ba_connect").format(
+                                              n=good + bad + 1, name=name, ch=chan))
+                    if not cont:
+                        self.root.after(0, lambda i=iid: set_status(i, "ba_st_skip"))
+                        continue
+                    self.root.after(0, lambda i=iid: set_status(i, "ba_st_run"))
+                    cfg = dict(base, hostname=name, channel=chan, mode=mode)
+                    try:
+                        if not self._safety_gate("keenetic", ad):
+                            self.root.after(0, lambda i=iid: set_status(i, "ba_st_skip"))
+                            continue
+                        r = flows.convert_to_keenetic(
+                            ad, OUT_DIR, self.p_base.get().strip(),
+                            self.p_env.get().strip() or None, rpass, cfg, self.log)
+                        if r:
+                            good += 1
+                            self.root.after(0, lambda i=iid: set_status(i, "ba_st_ok"))
+                        else:
+                            bad += 1
+                            self.root.after(0, lambda i=iid: set_status(i, "ba_st_fail"))
+                    except Exception as e:
+                        bad += 1
+                        self.log.err(f"batch unit '{name}' failed: {e}")
+                        self.root.after(0, lambda i=iid: set_status(i, "ba_st_fail"))
+                msg = self.t("ba_done").format(ok=good, fail=bad)
+                self.log.ok(msg)
+                self.root.after(0, lambda: status.config(text=msg))
+            self._run(work)
+
+        bar = tk.Frame(win, bg=C_CANVAS); bar.pack(fill="x", padx=16, pady=12)
+        self._dbtn(bar, self.t("ba_run"), run_batch, kind="accent").pack(side="left")
+        self._dbtn(bar, self.t("ba_stop"), lambda: setattr(self, "_ba_stop", True)).pack(side="left", padx=6)
+        self._dbtn(bar, self.t("info"), lambda: self._guide("batch"), kind="ghost").pack(side="right")
 
 
 def main():

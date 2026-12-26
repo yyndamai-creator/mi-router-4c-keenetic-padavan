@@ -32,6 +32,14 @@ window. It does the boring, error-prone parts the same way every time.
 - **Full 16 MB backup** at any time.
 - **Install Breed only** (the one-time root + bootloader step), if you just want
   the recovery bootloader.
+- **Batch mode** — flash several devices in a row with the same settings; plug
+  each one in and continue, skip one or stop whenever you want.
+- **Backup manager** — list the backups you've taken (MAC, size, type, date),
+  restore one, take a fresh one, or delete one.
+- **Post-flash verification** — after the job it re-reads the device and shows,
+  on a green/red screen, whether the expected state / hostname / SSID stuck.
+- **Model safety check** — before START it checks the device is compatible with
+  this tool, and warns or stops you on anything risky.
 
 It keeps each router's **own MAC address and Wi-Fi calibration** (the per-unit
 RF-EEPROM) instead of cloning someone else's, so Wi-Fi range stays normal. It
@@ -58,7 +66,22 @@ AC/gigabit model — different chip.
 6. When it's done, press **Finish & restore my internet**.
 
 Not sure about a step? There's an **ℹ How to** button in the app with a
-step-by-step guide for whatever you picked, in all three languages.
+step-by-step guide for whatever you picked, in all three languages. The window
+floats in the background, so you can read a step and use the app at the same time.
+
+### Verify your download (SmartScreen)
+
+The EXE isn't signed with a paid code-signing certificate, so Windows SmartScreen
+may warn you on first run — *More info → Run anyway*. To be sure the file is
+byte-for-byte the one we built, compare the `.sha256` next to the ZIP; the ZIP
+also contains a `SHA256SUMS.txt` with a hash for every file inside. In PowerShell:
+
+```powershell
+Get-FileHash .\XiaomiFlashStudio-1.2.0-win64.zip -Algorithm SHA256
+```
+
+If it matches the `.sha256` file, the download is intact. Every release is built
+from source on this repo's own **GitHub Actions** runner.
 
 ## Run from source
 

@@ -31,6 +31,14 @@ adımları her seferinde aynı şekilde yapıyor.
   tarafında kapalıyken işe yarar).
 - İstediğin an **tam 16 MB yedek**.
 - **Sadece Breed kur** (tek seferlik root + bootloader adımı).
+- **Toplu mod** — birden çok cihazı aynı ayarlarla sırayla geçir; her cihazı
+  taktığında devam et, istersen birini atla ya da dur.
+- **Yedek yöneticisi** — aldığın yedekleri listele (MAC, boyut, tür, tarih),
+  birini geri yükle, yenisini al ya da sil.
+- **Flash sonrası doğrulama** — işlemden sonra cihazı yeniden okur ve beklenen
+  durum/host/SSID tutuyor mu yeşil/kırmızı ekranda gösterir.
+- **Model güvenlik kontrolü** — START'tan önce cihazın bu araçla uyumlu olup
+  olmadığını denetler; riskli bir durumda uyarır ya da durdurur.
 
 Her router'ın **kendi MAC'ini ve Wi-Fi kalibrasyonunu** (cihaza özel RF-EEPROM)
 korur, başkasınınkini kopyalamaz; böylece Wi-Fi menzili normal kalır. Ayrıca
@@ -55,7 +63,23 @@ kartlar içindir. AC/gigabit modellerde kullanma — çip farklı.
 6. Bitince **Bitir ve internetimi geri getir**'e bas.
 
 Bir adımdan emin değil misin? Programda **ℹ Nasıl yapılır** düğmesi var — seçtiğin
-işlem için adım adım kılavuz, üç dilde.
+işlem için adım adım kılavuz, üç dilde. Pencere arka planda kalır, yani kılavuzu
+okurken aynı anda programı da kullanabilirsin.
+
+### İndirdiğini doğrula (SmartScreen)
+
+EXE imzalı bir sertifikayla imzalı değil (ücretli bir şey), bu yüzden Windows
+SmartScreen ilk çalıştırmada uyarabilir — *Daha fazla bilgi → Yine de çalıştır*.
+İndirdiğin dosyanın bizim derlediğimizle birebir aynı olduğundan emin olmak için
+ZIP'in yanındaki `.sha256` değerini karşılaştır; ZIP içinde her dosyanın özetini
+tutan bir `SHA256SUMS.txt` de var. PowerShell'de:
+
+```powershell
+Get-FileHash .\XiaomiFlashStudio-1.2.0-win64.zip -Algorithm SHA256
+```
+
+Çıkan değer `.sha256` dosyasındakiyle aynıysa dosya sağlamdır. Her sürüm zaten
+bu reponun kendi **GitHub Actions** sunucusunda, kaynaktan derlenir.
 
 ## Kaynaktan çalıştırma
 

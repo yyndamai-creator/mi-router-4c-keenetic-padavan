@@ -220,6 +220,124 @@ for _l in LANGS:
     STR[_l].update(_EXTRA[_l])
 
 
+# ----- strings for batch mode, backup manager, verification, model check -----
+_EXTRA2 = {
+    "en": {
+        "backups": "🗄 Backups", "batch": "⧉ Batch", "verify": "✓ Verify",
+        # backup manager
+        "bm_title": "Backup manager",
+        "bm_intro": "Full 16 MB backups this tool has made. The safest rollback is "
+                    "a unit's own backup — match the device MAC.",
+        "bm_none": "No backups yet. Use “Take a backup now”.",
+        "bm_restore": "Restore selected", "bm_delete": "Delete",
+        "bm_openfolder": "Open folder", "bm_backupnow": "Take a backup now",
+        "bm_refresh": "Refresh",
+        "bm_c_file": "File", "bm_c_mac": "Device MAC", "bm_c_size": "Size",
+        "bm_c_type": "Type", "bm_c_date": "Date",
+        "bm_pick": "Select a backup in the list first.",
+        "bm_mac_unknown": "unknown",
+        # batch
+        "ba_title": "Batch — flash several units to KeeneticOS",
+        "ba_intro": "Flash routers one after another, each with its own hostname and "
+                    "channel but the same Wi-Fi. Connect them one at a time.",
+        "ba_add": "+ Add unit", "ba_remove": "Remove",
+        "ba_c_name": "Hostname", "ba_c_chan": "Channel", "ba_c_mode": "Mode",
+        "ba_c_status": "Status",
+        "ba_shared": "Shared from the main window: SSID, Wi-Fi password, security "
+                     "and the KeeneticOS image.",
+        "ba_run": "Run batch", "ba_stop": "Stop", "ba_continue": "Continue",
+        "ba_skip": "Skip this one",
+        "ba_connect": "Connect unit {n} “{name}” (channel {ch}) now, power it on, "
+                      "then press Continue.",
+        "ba_done": "Batch finished: {ok} ok, {fail} failed.",
+        "ba_need_image": "Select the KeeneticOS image in the main window first.",
+        "ba_need_wifi": "Fill the Wi-Fi name and password in the main window first.",
+        "ba_need_rows": "Add at least one unit.",
+        "ba_st_wait": "waiting", "ba_st_run": "flashing…", "ba_st_ok": "✓ done",
+        "ba_st_fail": "✗ failed", "ba_st_skip": "skipped",
+        # verify
+        "vf_title": "Verification", "vf_running": "Checking the device…",
+        "vf_pass": "All checks passed", "vf_fail": "Some checks need a look",
+        # model safety
+        "ms_title": "Model check", "ms_block_t": "Cannot flash",
+        "ms_proceed": "I'm sure — continue", "ms_cancel": "Cancel",
+    },
+    "ru": {
+        "backups": "🗄 Бэкапы", "batch": "⧉ Пакет", "verify": "✓ Проверить",
+        "bm_title": "Менеджер бэкапов",
+        "bm_intro": "Полные бэкапы 16 МБ, сделанные программой. Самый безопасный "
+                    "откат — собственный бэкап устройства (сверьте MAC).",
+        "bm_none": "Бэкапов пока нет. Нажмите «Сделать бэкап сейчас».",
+        "bm_restore": "Восстановить выбранный", "bm_delete": "Удалить",
+        "bm_openfolder": "Открыть папку", "bm_backupnow": "Сделать бэкап сейчас",
+        "bm_refresh": "Обновить",
+        "bm_c_file": "Файл", "bm_c_mac": "MAC устройства", "bm_c_size": "Размер",
+        "bm_c_type": "Тип", "bm_c_date": "Дата",
+        "bm_pick": "Сначала выберите бэкап в списке.",
+        "bm_mac_unknown": "неизвестно",
+        "ba_title": "Пакет — прошить несколько устройств на KeeneticOS",
+        "ba_intro": "Прошивайте роутеры один за другим: у каждого своё имя и канал, "
+                    "но общий Wi-Fi. Подключайте по одному.",
+        "ba_add": "+ Добавить устройство", "ba_remove": "Удалить",
+        "ba_c_name": "Имя", "ba_c_chan": "Канал", "ba_c_mode": "Режим",
+        "ba_c_status": "Статус",
+        "ba_shared": "Из главного окна: SSID, пароль Wi-Fi, защита и образ KeeneticOS.",
+        "ba_run": "Запустить пакет", "ba_stop": "Остановить",
+        "ba_continue": "Продолжить", "ba_skip": "Пропустить это",
+        "ba_connect": "Подключите устройство {n} «{name}» (канал {ch}), включите "
+                      "питание и нажмите «Продолжить».",
+        "ba_done": "Пакет завершён: {ok} ок, {fail} с ошибкой.",
+        "ba_need_image": "Сначала выберите образ KeeneticOS в главном окне.",
+        "ba_need_wifi": "Сначала заполните имя и пароль Wi-Fi в главном окне.",
+        "ba_need_rows": "Добавьте хотя бы одно устройство.",
+        "ba_st_wait": "ожидание", "ba_st_run": "прошивка…", "ba_st_ok": "✓ готово",
+        "ba_st_fail": "✗ ошибка", "ba_st_skip": "пропущено",
+        "vf_title": "Проверка", "vf_running": "Проверка устройства…",
+        "vf_pass": "Все проверки пройдены", "vf_fail": "Некоторые проверки требуют внимания",
+        "ms_title": "Проверка модели", "ms_block_t": "Нельзя прошивать",
+        "ms_proceed": "Уверен — продолжить", "ms_cancel": "Отмена",
+    },
+    "tr": {
+        "backups": "🗄 Yedekler", "batch": "⧉ Toplu", "verify": "✓ Doğrula",
+        "bm_title": "Yedek yöneticisi",
+        "bm_intro": "Bu aracın aldığı tam 16 MB yedekler. En güvenli geri dönüş "
+                    "cihazın kendi yedeğidir — cihaz MAC'ini eşleştir.",
+        "bm_none": "Henüz yedek yok. “Şimdi yedek al”ı kullan.",
+        "bm_restore": "Seçileni geri yükle", "bm_delete": "Sil",
+        "bm_openfolder": "Klasörü aç", "bm_backupnow": "Şimdi yedek al",
+        "bm_refresh": "Yenile",
+        "bm_c_file": "Dosya", "bm_c_mac": "Cihaz MAC", "bm_c_size": "Boyut",
+        "bm_c_type": "Tür", "bm_c_date": "Tarih",
+        "bm_pick": "Önce listeden bir yedek seç.",
+        "bm_mac_unknown": "bilinmiyor",
+        "ba_title": "Toplu — birkaç cihazı KeeneticOS'a flash'la",
+        "ba_intro": "Router'ları arka arkaya flash'la: her birinin kendi cihaz adı "
+                    "ve kanalı olur ama Wi-Fi ortaktır. Teker teker bağla.",
+        "ba_add": "+ Cihaz ekle", "ba_remove": "Kaldır",
+        "ba_c_name": "Cihaz adı", "ba_c_chan": "Kanal", "ba_c_mode": "Mod",
+        "ba_c_status": "Durum",
+        "ba_shared": "Ana pencereden ortak: SSID, Wi-Fi şifresi, güvenlik ve "
+                     "KeeneticOS imajı.",
+        "ba_run": "Toplu çalıştır", "ba_stop": "Durdur", "ba_continue": "Devam et",
+        "ba_skip": "Bunu atla",
+        "ba_connect": "{n}. cihazı “{name}” (kanal {ch}) şimdi bağla, güç ver ve "
+                      "Devam'a bas.",
+        "ba_done": "Toplu bitti: {ok} tamam, {fail} başarısız.",
+        "ba_need_image": "Önce ana pencerede KeeneticOS imajını seç.",
+        "ba_need_wifi": "Önce ana pencerede Wi-Fi adı ve şifresini doldur.",
+        "ba_need_rows": "En az bir cihaz ekle.",
+        "ba_st_wait": "bekliyor", "ba_st_run": "flash'lanıyor…", "ba_st_ok": "✓ bitti",
+        "ba_st_fail": "✗ başarısız", "ba_st_skip": "atlandı",
+        "vf_title": "Doğrulama", "vf_running": "Cihaz kontrol ediliyor…",
+        "vf_pass": "Tüm kontroller geçti", "vf_fail": "Bazı kontroller gözden geçirilmeli",
+        "ms_title": "Model kontrolü", "ms_block_t": "Flash edilemez",
+        "ms_proceed": "Eminim — devam et", "ms_cancel": "İptal",
+    },
+}
+for _l in LANGS:
+    STR[_l].update(_EXTRA2[_l])
+
+
 # ----- the step lists (per target) -------------------------------------------
 GUIDE = {
     "en": {
@@ -269,6 +387,16 @@ GUIDE = {
             "Press START. The tool roots the unit over the network and writes Breed, then boots into Breed.",
             "You can then use Backup or Convert actions.",
         ],
+        "batch": [
+            "Fill the shared Wi-Fi name, password and security in the main window, and "
+            "select the KeeneticOS image (it's bundled).",
+            "Press “⧉ Batch”. Add one row per router with its own hostname, channel "
+            "(1 / 6 / 11 so they don't overlap) and mode (access point for extra APs).",
+            "Press “Run batch”. Connect the first router, power it on, press Continue.",
+            "The tool flashes and configures it, verifies it, then asks you to connect "
+            "the next one. Repeat until the list is done.",
+            "When it finishes, press “Finish & restore my internet”.",
+        ],
     },
     "ru": {
         "common": [
@@ -317,6 +445,16 @@ GUIDE = {
             "Нажмите СТАРТ. Программа рутует устройство по сети и пишет Breed, затем загружается в Breed.",
             "После этого можно использовать Бэкап или действия перехода.",
         ],
+        "batch": [
+            "В главном окне заполните общие имя Wi-Fi, пароль и защиту и выберите образ "
+            "KeeneticOS (он в комплекте).",
+            "Нажмите «⧉ Пакет». Добавьте строку на каждый роутер со своим именем, каналом "
+            "(1 / 6 / 11, чтобы не пересекались) и режимом (точка доступа для доп. AP).",
+            "Нажмите «Запустить пакет». Подключите первый роутер, включите, нажмите «Продолжить».",
+            "Программа прошьёт и настроит его, проверит, затем попросит подключить следующий. "
+            "Повторяйте, пока список не закончится.",
+            "По завершении нажмите «Завершить и вернуть мой интернет».",
+        ],
     },
     "tr": {
         "common": [
@@ -364,6 +502,16 @@ GUIDE = {
             "“Ayarlar”da stok router şifresini gir.",
             "BAŞLAT'a bas. Araç cihazı ağdan rootlar ve Breed yazar, sonra Breed'e girer.",
             "Sonra Yedek al veya Dönüştür işlemlerini kullanabilirsin.",
+        ],
+        "batch": [
+            "Ana pencerede ortak Wi-Fi adı, şifre ve güvenliği doldur ve KeeneticOS "
+            "imajını seç (yanında gelir).",
+            "“⧉ Toplu”ya bas. Her router için bir satır ekle: kendi cihaz adı, kanalı "
+            "(çakışmasın diye 1 / 6 / 11) ve modu (ek AP'ler için erişim noktası).",
+            "“Toplu çalıştır”a bas. İlk router'ı bağla, güç ver, Devam'a bas.",
+            "Araç onu flash'lar, yapılandırır, doğrular, sonra bir sonrakini bağlamanı "
+            "ister. Liste bitene kadar tekrarla.",
+            "Bitince “Bitir ve internetimi geri getir”e bas.",
         ],
     },
 }

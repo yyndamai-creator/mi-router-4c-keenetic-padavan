@@ -148,3 +148,36 @@ def check_full_image(path):
     if k == "firmware":
         return True, "stock/OS image (keeps boot+EEPROM)"
     return False, "not a restorable image"
+
+
+def read_eeprom_mac(path):
+    """Read the device MAC out of a full backup. The RF-EEPROM block (magic
+    28 76 00 02, MAC at +4) sits at 0x30000 on a stock Xiaomi dump and at 0x40000
+    on an already-Keenetic one. Returns 'aa:bb:cc:dd:ee:ff' or None."""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            for off in (0x40000, 0x30000):
+                f.seek(off)
+                head = f.read(10)
+                if len(head) >= 10 and head[:4] == EEPROM_MAGIC:
+                    return ":".join("%02x" % b for b in head[4:10])
+    except Exception:
+        return None
+    return None
+
+
+def image_info(path):
+    """Describe a file for the backup manager: kind, size, and the MAC if it is a
+    full backup. kind is 'full' / 'firmware' / 'other'."""
+    info = {"path": path, "size": 0, "kind": "other", "mac": None}
+    try:
+        info["size"] = os.path.getsize(path)
+    except OSError:
+        return info
+    k = restore_kind(path)
+    info["kind"] = k or "other"
+    if info["size"] == FLASH_SIZE:
+        info["mac"] = read_eeprom_mac(path)
+    return info
