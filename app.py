@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.3"
+VERSION = "1.2.4"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -139,24 +139,18 @@ class App:
                          padx=14, pady=7, highlightthickness=0)
 
     def _info_button(self, parent, cmd, bg=C_CARD):
-        """A single round ⓘ button (top-right corner) that replaces the old
+        """A single round ⓘ help button (top-right corner) that replaces the old
         Info + Help text buttons: clicking it opens the help window, which has a
-        button to the full PDF manual. No text, so nothing to clip or translate."""
-        d = 30
-        cv = tk.Canvas(parent, width=d, height=d, bg=bg,
-                       highlightthickness=0, cursor="hand2", takefocus=1)
-
-        def draw(fill):
-            cv.delete("all")
-            cv.create_oval(2, 2, d - 2, d - 2, fill=fill, outline="")
-            cv.create_text(d / 2, d / 2 + 1, text="i", fill="#ffffff",
-                           font=(FONT, 14, "bold"))
-        draw(C_ACCENT)
-        cv.bind("<Enter>", lambda e: draw(C_ACCENT_D))
-        cv.bind("<Leave>", lambda e: draw(C_ACCENT))
+        button to the full PDF manual. Drawn as a font glyph (U+24D8), so the
+        OS anti-aliases it — a Canvas oval looked jagged on the dark header."""
+        base, hot = "#cfe9df", "#ffffff"
+        lab = tk.Label(parent, text="\u24D8", bg=bg, fg=base, cursor="hand2",
+                       takefocus=1, font=("Segoe UI Symbol", 17))
+        lab.bind("<Enter>", lambda e: lab.config(fg=hot))
+        lab.bind("<Leave>", lambda e: lab.config(fg=base))
         for seq in ("<Button-1>", "<Return>", "<space>"):
-            cv.bind(seq, lambda e: cmd())
-        return cv
+            lab.bind(seq, lambda e: cmd())
+        return lab
 
     def _lbl(self, parent, key=None, text=None, **kw):
         opts = dict(bg=kw.pop("bg", C_CARD), fg=kw.pop("fg", C_INK),
@@ -380,6 +374,11 @@ class App:
     def _on_lang(self, _=None):
         self.lang = i18n.LANGS[self.cmb_lang.current()]
         self.retranslate()
+        # if the help window is open, rebuild it in the new language
+        g = getattr(self, "_guide_win", None)
+        if g is not None and g.winfo_exists():
+            g.destroy()
+            self._guide()
 
     def _reflow_bar(self, width=None):
         # Lay the action-bar buttons left-to-right, wrapping to a new row when
