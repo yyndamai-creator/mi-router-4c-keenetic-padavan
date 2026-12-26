@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xiaomi Mi Router 4C → KeeneticOS / OpenWrt / Padavan — flash tool (Windows)</title>
+<meta name="description" content="Free one-click Windows app to flash the Xiaomi Mi Router 4C (MT7628, R4CM) to KeeneticOS 5.2.2, OpenWrt, ImmortalWrt or Padavan — and back to stock. Auto backup, keeps each unit's own MAC and EEPROM, no soldering. English / Russian / Turkish.">
+<meta name="keywords" content="Xiaomi Mi Router 4C firmware, mi router 4c keenetic, 4C KeeneticOS 5.2.2, Xiaomi 4C OpenWrt, Xiaomi 4C Padavan, R4CM KN-1310, MT7628 flash tool, Breed bootloader, convert stock to Keenetic, Windows GUI, Mi Router 4C ImmortalWrt">
+<link rel="canonical" href="https://yyndamai-creator.github.io/mi-router-4c-keenetic-padavan/">
+<meta property="og:title" content="Xiaomi Mi Router 4C flash tool — KeeneticOS / OpenWrt / Padavan">
+<meta property="og:description" content="One-click Windows app: flash the Mi Router 4C to KeeneticOS 5.2.2, OpenWrt, ImmortalWrt or Padavan and back to stock. Auto backup, no soldering. EN/RU/TR.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://yyndamai-creator.github.io/mi-router-4c-keenetic-padavan/">
+<style>
+  :root{--ink:#16211d;--mut:#51635c;--line:#dfe7e3;--bg:#f6f9f7;--card:#fff;
+        --accent:#0f7a5a;--accent-d:#0b5c43;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.6 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  a{color:var(--accent-d)}
+  .wrap{max-width:900px;margin:0 auto;padding:40px 20px 80px}
+  .hero{background:#102a23;color:#fff;border-radius:16px;padding:34px 30px;margin-bottom:28px}
+  .hero h1{font-size:30px;margin:0 0 10px;line-height:1.25}
+  .hero p{color:#bfe0d2;margin:0 0 20px;font-size:17px}
+  .btns{display:flex;flex-wrap:wrap;gap:12px}
+  .btn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;
+       padding:12px 20px;border-radius:10px;font-weight:600}
+  .btn.ghost{background:transparent;border:1px solid #3c6b5c;color:#eafaf4}
+  h2{font-size:22px;margin:30px 0 10px;padding-top:16px;border-top:1px solid var(--line)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .card h3{margin:0 0 6px;font-size:16px}
+  .card p{margin:0;color:var(--mut);font-size:14px}
+  ul{margin:8px 0 8px 20px} li{margin:5px 0}
+  .langs a{margin-right:14px}
+  footer{margin-top:40px;color:var(--mut);font-size:13px}
+  code{background:#eef3f0;padding:1px 6px;border-radius:5px;font:13px Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <h1>Flash the Xiaomi Mi Router 4C to KeeneticOS, OpenWrt or Padavan</h1>
+    <p>A small, free Windows app that converts the Mi Router 4C (MT7628 / R4CM) from
+    the Chinese stock firmware to <b>KeeneticOS 5.2.2</b>, <b>OpenWrt / ImmortalWrt</b>
+    or <b>Padavan</b> — and back to stock. It takes a full backup first, keeps each
+    unit's own MAC and Wi-Fi calibration, and needs no soldering.</p>
+    <div class="btns">
+      <a class="btn" href="https://github.com/yyndamai-creator/mi-router-4c-keenetic-padavan/releases/latest">Download (Windows)</a>
+      <a class="btn ghost" href="https://github.com/yyndamai-creator/mi-router-4c-keenetic-padavan">View on GitHub</a>
+    </div>
+  </div>
+
+  <p class="langs"><b>Guide:</b>
+    <a href="README.html">English</a>
+    <a href="README.ru.html">Русский</a>
+    <a href="README.tr.html">Türkçe</a>
+    &nbsp;·&nbsp; PDF:
+    <a href="README.en.pdf">EN</a>
+    <a href="README.ru.pdf">RU</a>
+    <a href="README.tr.pdf">TR</a>
+  </p>
+
+  <h2>What it does</h2>
+  <div class="cards">
+    <div class="card"><h3>→ KeeneticOS 5.2.2</h3><p>The community KN-2212 build, with a stronger Wi-Fi and a familiar web UI.</p></div>
+    <div class="card"><h3>→ Padavan</h3><p>The classic custom firmware for MT7628 — drop in an OpenWrt / ImmortalWrt image the same way.</p></div>
+    <div class="card"><h3>→ Back to stock</h3><p>Roll a converted router all the way back to the Chinese MiWiFi firmware, or to your own backup.</p></div>
+  </div>
+
+  <h2>Why it's safe</h2>
+  <ul>
+    <li>Always takes a full 16&nbsp;MB backup <b>before</b> writing anything.</li>
+    <li>Verifies every write (MD5) before the router reboots.</li>
+    <li>Keeps each unit's own MAC address and radio calibration, so Wi-Fi stays strong.</li>
+    <li>Three firmware images come bundled, so there is nothing to hunt for.</li>
+  </ul>
+
+  <h2>Supported hardware</h2>
+  <p>Xiaomi Mi Router 4C (R4CM, model DVB4231GL / KN-1310) and its MT7628 siblings
+  (4A 100M, R4AC). SoC MediaTek MT7628, 16&nbsp;MB flash, 2.4&nbsp;GHz.</p>
+
+  <h2>Get started</h2>
+  <ol>
+    <li>Download the ZIP from the <a href="https://github.com/yyndamai-creator/mi-router-4c-keenetic-padavan/releases/latest">Releases page</a> and unzip it.</li>
+    <li>Run <code>XiaomiFlashStudio.exe</code> as Administrator.</li>
+    <li>Pick what you want, read the built-in How-to, and press Start.</li>
+  </ol>
+
+  <footer>
+    Open source (GPL-3.0). Firmware images are the property of their authors
+    (KeeneticOS, Padavan, Xiaomi) and are redistributed unmodified. This project
+    is not affiliated with Xiaomi or Keenetic.
+  </footer>
+
+</div>
+</body>
+</html>
