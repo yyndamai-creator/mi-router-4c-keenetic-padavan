@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.4"
+VERSION = "1.2.5"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -374,11 +374,13 @@ class App:
     def _on_lang(self, _=None):
         self.lang = i18n.LANGS[self.cmb_lang.current()]
         self.retranslate()
-        # if the help window is open, rebuild it in the new language
+        # if the help window is open, rebuild it in the new language but keep it
+        # exactly where the user put it (don't snap back to the docked spot)
         g = getattr(self, "_guide_win", None)
         if g is not None and g.winfo_exists():
+            geo = g.geometry()
             g.destroy()
-            self._guide()
+            self._guide(geometry=geo)
 
     def _reflow_bar(self, width=None):
         # Lay the action-bar buttons left-to-right, wrapping to a new row when
@@ -626,7 +628,7 @@ class App:
                 self.root.after(0, lambda: self._set_busy(False))
         threading.Thread(target=wrap, daemon=True).start()
 
-    def _guide(self, target=None):
+    def _guide(self, target=None, geometry=None):
         # If the guide is already open, just bring it to the front instead of
         # stacking a second copy.
         old = getattr(self, "_guide_win", None)
@@ -648,8 +650,24 @@ class App:
         self._guide_win = win
         win.title(self.t("guide_title"))
         win.configure(bg=C_CANVAS)
-        win.geometry("640x640")
         win.minsize(560, 480)
+        if geometry:
+            # keep wherever the user moved/sized it (used on a language switch)
+            win.geometry(geometry)
+        else:
+            # dock to the RIGHT of the main window, same top and same height,
+            # so the two sit side by side. Fall back to the left, or clamp, if
+            # there is no room on the right.
+            self.root.update_idletasks()
+            mw, mh = self.root.winfo_width(), self.root.winfo_height()
+            mx, my = self.root.winfo_x(), self.root.winfo_y()
+            sw = self.root.winfo_screenwidth()
+            gw, gap = 640, 6
+            gx = mx + mw + gap
+            if gx + gw > sw:
+                left = mx - gw - gap
+                gx = left if left >= 0 else max(0, sw - gw)
+            win.geometry(f"{gw}x{mh}+{gx}+{my}")
         # transient but NOT grabbed: the window floats above the main window
         # (so it never hides behind it) yet the main window stays fully
         # clickable, so you can read a step and press Start / change the
