@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Xiaomi Flash Studio - Kılavuz</title>
+<style>
+  :root{--ink:#16211d;--mut:#51635c;--line:#dfe7e3;--bg:#f6f9f7;--card:#fff;
+        --accent:#0f7a5a;--warn:#9a6a00;--danger:#a8101a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.6 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:32px 20px 80px}
+  h1{font-size:30px;margin:0 0 4px} .sub{color:var(--mut);margin:0 0 24px}
+  h2{font-size:21px;margin:30px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+  h3{font-size:16px;margin:18px 0 4px}
+  code{background:#eef3f0;padding:1px 6px;border-radius:5px;font:13px Consolas,monospace}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        padding:14px 18px;margin:12px 0}
+  .warn{border-left:4px solid var(--warn);background:#fff8ea}
+  .danger{border-left:4px solid var(--danger);background:#fdeef0}
+  .ok{border-left:4px solid var(--accent);background:#eefaf4}
+  ol,ul{margin:6px 0 6px 22px} li{margin:4px 0}
+  table{border-collapse:collapse;width:100%;margin:10px 0}
+  td,th{border:1px solid var(--line);padding:7px 10px;text-align:left;font-size:14px}
+  th{background:#eef3f0}
+  .tag{display:inline-block;background:var(--accent);color:#fff;border-radius:6px;
+       padding:1px 8px;font-size:12px;margin-right:6px}
+</style>
+</head>
+<body><div class="wrap">
+
+<h1>Xiaomi Flash Studio</h1>
+<p class="sub">Xiaomi MT7628 router'larını (Mi Router 4C / 4A-100M / R4AC) stok firmware,
+<b>KeeneticOS 5.2.2</b> ve <b>Padavan</b> arasında güvenle dönüştür — her seferinde tam yedekle.</p>
+
+<div class="card ok">
+<b>Bunu güvenli kılan nedir</b>
+<ul>
+<li><b>Her zaman önce tam 16 MB yedek alır</b>, böylece her an geri dönebilirsin.</li>
+<li>Flash'a her yazma işlemi, cihaz yeniden başlatılmadan önce <b>MD5 ile doğrulanır</b>.</li>
+<li><b>Her cihazın kendi</b> Wi-Fi kalibrasyonunu (RF-EEPROM) ve gerçek MAC'ini kullanır — asla genel olanı değil.</li>
+<li>Bu router'ları tuğlalaştıran tuzakları çözer (factory-mode, 192.168.1.1 çakışması,
+web sihirbazının Wi-Fi'yi silmesi, "ghost" durumu).</li>
+</ul>
+</div>
+
+<h2>1. Başlamadan önce</h2>
+<ul>
+<li><b>Yönetici olarak çalıştır.</b> Araç ağ adaptörü ayarlarını ve rotaları değiştirir.
+Yetkili olarak yeniden başlatmayı teklif eder.</li>
+<li><b>Router'ı bu PC'ye</b> bir Ethernet kablosuyla, router'ın bir <b>LAN</b> portuna bağla.
+PC'nin Wi-Fi interneti açık kalabilir.</li>
+<li>Üstten doğru <b>kablolu adaptörü</b> seç, sonra <b>Cihazı algıla</b>'ya bas.</li>
+</ul>
+
+<h2>2. Senin sağladığın firmware dosyaları</h2>
+<p>Güvenlik ve lisans nedeniyle firmware imajları programın <b>içinde gelmez</b>.
+Herhangi bir klasöre koy ve aracı ona yönlendir.</p>
+<table>
+<tr><th>Dosya</th><th>Ne için</th><th>Notlar</th></tr>
+<tr><td>KeeneticOS 5.2.2 temel (16 MB)</td><td>KeeneticOS'a dönüştürme</td>
+<td>0x50000'de uImage. Araç kontrol eder.</td></tr>
+<tr><td>Env bloğu (64 KB) <i>opsiyonel</i></td><td>Sadece <b>hiç Keenetic olmamış</b> stok cihaz</td>
+<td>Aşağıdaki güvenlik notuna bak. Cihaz <b>daha önce</b> KeeneticOS'ta olduysa, araç cihazın
+kendi env'ini otomatik kullanır, dosyaya gerek kalmaz.</td></tr>
+<tr><td>Padavan imajı</td><td>Padavan'a dönüştürme</td>
+<td>Tam 16 MB imaj veya sadece OS olan TRX/sysupgrade (araç doğru yazma modunu seçer).</td></tr>
+<tr><td>Bir 16 MB yedek</td><td>Geri dönüş / geri yükleme</td>
+<td>Bu aracın daha önce aldığı bir yedeği kullan (en güvenli geri dönüş cihazın kendi yedeğidir).</td></tr>
+</table>
+
+<h2>3. Her eylem ne yapar</h2>
+
+<h3><span class="tag">KeeneticOS 5.2.2'ye dönüştür</span></h3>
+<ol>
+<li>Cihazı <b>Breed</b> kurtarmaya sokar (stok cihazlar ağdan otomatik rootlanır;
+zaten flash'lanmış cihazlar için Breed'e elle girmen istenir — fişi çek, RESET'e bas,
+güç ver, ~5–8 sn basılı tut).</li>
+<li><b>Tam yedek</b> alır.</li>
+<li>Bir <b>per-unit imaj</b> oluşturur (senin KeeneticOS temel imajın + bu cihazın gerçek
+MAC/kalibrasyonu + geçerli bir env).</li>
+<li>Breed ile yazar (kurulu Breed'i korur), KeeneticOS'u bekler, sonra Wi-Fi / cihaz adı
+ayarlarını <b>CLI üzerinden</b> uygular — böylece web ilk-kurulum sihirbazı hiç çalışmaz ve
+Wi-Fi'yi silmez.</li>
+</ol>
+
+<h3><span class="tag">Padavan'a dönüştür</span></h3>
+<p>Breed → yedek → Padavan imajını yaz, bootloader'ı ve cihazın EEPROM'unu koru.
+Sonra Padavan'ın kendi web arayüzünde kurulumu tamamla.</p>
+
+<h3><span class="tag">Geri dön / geri yükle</span></h3>
+<p>Breed → güvenlik yedeği → seçtiğin tam imajı yaz. Yalnızca saf orijinal bootloader'ı
+geri istiyorsan <i>"Breed'i de kaldır"</i> kutusunu işaretle (aksi halde Breed korunur,
+ileride tekrar flash yapabilirsin).</p>
+
+<h3><span class="tag">Mevcut KeeneticOS cihazını yapılandır</span></h3>
+<p>Zaten KeeneticOS çalıştıran bir cihaza temiz ayarları uygular (tek SSID, WPA2,
+WPS/802.11r/RRM kapalı, cihaz adı, kanal, saat dilimi, NTP, admin şifresi) — CLI üzerinden,
+IP'si ev geçidinle çakışsa bile kablodan erişerek.</p>
+
+<h3><span class="tag">Sadece tam yedek al</span> / <span class="tag">Sadece Breed kur</span></h3>
+<p>Yedek: çıktı klasörüne 16 MB imaj kaydeder. Sadece Breed kur: bir stok cihazı rootlar ve
+Breed yazar, cihazı Breed kurtarmada bırakır (ileri düzey).</p>
+
+<h2>4. Ayarların anlamı</h2>
+<table>
+<tr><th>Alan</th><th>Anlamı</th></tr>
+<tr><td>Wi-Fi adı (SSID)</td><td>Bir ağda birkaç cihaz varsa her birine <b>benzersiz</b> ad ver
+(ör. <code>MyWiFi-1</code>), çakışmayı önler.</td></tr>
+<tr><td>Kanal</td><td>Sadece <b>1, 6 veya 11</b> kullan (çakışmayan 2.4 GHz kanalları).</td></tr>
+<tr><td>Mod</td><td><b>Router</b> = normal router. <b>Erişim noktası / genişletici</b> = mevcut
+ağa katılır (her yerde tek SSID, kesintisiz dolaşım).</td></tr>
+<tr><td>Yeni admin şifresi</td><td>Dönüştürme/yapılandırma sırasında cihaza konur, böylece web
+sihirbazı zaten karşılanmış olur.</td></tr>
+<tr><td>Stok router şifresi</td><td>Bir <b>stok</b> cihazın Mi Wi-Fi web şifresi — sadece Breed
+kurulumu için rootlamada gerekir.</td></tr>
+</table>
+
+<h2>5. İşin bitince</h2>
+<p><b>"Bitir ve internetimi geri getir"</b>e bas. Araç, router'a ulaşmak için kullandığı geçici
+statik IP ve host rotasını kaldırır, PC'n normale döner (internet geri gelir).</p>
+
+<h2>6. Sorun giderme</h2>
+<div class="card"><b>Algıla'da "hiçbir şey cevap vermedi".</b> Kablonun LAN portunda ve router'ın
+güçte olduğunu kontrol et. Breed için: fişi çek, RESET'e bas, güç ver ve LED yanıp sönene kadar basılı tut.</div>
+<div class="card"><b>Ping çalışıyor ama web zaman aşımına uğruyor.</b> KeeneticOS web şifresi
+konduktan sonra normaldir — web yönetimi bu portta kapalıdır ama CLI (telnet) açıktır ve araç
+CLI'yi kullanır. <i>Mevcut KeeneticOS cihazını yapılandır</i>'ı kullan.</div>
+<div class="card"><b>Model tanınmadı.</b> Bu araç <b>MT7628</b> Xiaomi kartları içindir
+(4C/4A-100M/R4AC). Farklı bir SoC'a flash yapma — tuğlalaşır. Araç uyarır ve durmana izin verir.</div>
+<div class="card warn"><b>Rootladıktan sonra telnet açılmadı.</b> Stok firmware sürümü exploit için
+fazla yeni olabilir. Desteklenen sürümler OpenWRTInvasion projesinde listelidir.</div>
+
+<h2>7. Güvenlik ve lisans notları</h2>
+<div class="card danger">
+<b>Env bloğu bir sır taşır.</b> İçinde bir Keenetic servis kimliği vardır.
+Sadece <b>hiç Keenetic olmamış stok</b> cihaz buna ihtiyaç duyar ve onu sana veren kişi, cihazı
+bir bulut kimliğine bağladığını bilmelidir. <b>Böyle bir cihazı yalnızca çevrimdışı / LAN erişim
+noktası olarak kullan, üzerinde Keenetic bulutunu kullanma ve env dosyasını paylaşma.</b>
+Daha önce KeeneticOS'ta olan cihazlar hiçbir env dosyasına ihtiyaç duymaz — araç cihazın kendisininkini kullanır.
+</div>
+<div class="card">
+Firmware imajları (KeeneticOS, Padavan) yazarlarının malıdır ve bu araçla dağıtılmaz — onları sen
+sağlarsın. Breed ve root araçları ilgili yazarlarının public çalışmasıdır. Bu program yalnızca flash
+adımlarını otomatikleştirir ve doğrular.
+</div>
+
+<p class="sub" style="margin-top:28px">Günlükler ve yedekler
+<code>%USERPROFILE%\XiaomiFlashStudio\</code> altına kaydedilir. Yedeklerini güvenli bir yerde sakla.</p>
+
+</div></body></html>

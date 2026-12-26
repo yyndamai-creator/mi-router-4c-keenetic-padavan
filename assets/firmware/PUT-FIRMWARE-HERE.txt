@@ -1,0 +1,15 @@
+This folder is intentionally empty.
+
+Firmware images are NOT shipped with Xiaomi Flash Studio (for safety and because
+they belong to their authors). You provide them in the program with the "Browse"
+buttons - they can live in any folder, they do not have to be here.
+
+You may need:
+
+  * KeeneticOS 5.2.2 base image (16 MB)        -> to convert to KeeneticOS
+  * A Padavan image for MT7628                 -> to convert to Padavan
+  * A provisioning env (64 KB)                 -> ONLY for a never-Keenetic stock
+                                                  unit; carries a secret, LAN-only,
+                                                  do not share (see README).
+
+The program always makes a full backup first and verifies every write.

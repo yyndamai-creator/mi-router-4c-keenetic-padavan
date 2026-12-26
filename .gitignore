@@ -1,0 +1,19 @@
+# build output
+dist/
+build/
+*.spec
+__pycache__/
+*.pyc
+
+# Firmware images are not kept in git. They are third-party / proprietary
+# community builds; the release package ships them in a firmware/ folder and
+# tools/fetch-firmware.ps1 downloads them for people building from source.
+/firmware/
+
+# packaged release archives (uploaded to GitHub Releases instead)
+/releases/
+
+# runtime output and logs
+output/
+logs/
+*.log

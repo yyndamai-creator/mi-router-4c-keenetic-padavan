@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Xiaomi Flash Studio - Guide</title>
+<style>
+  :root{--ink:#16211d;--mut:#51635c;--line:#dfe7e3;--bg:#f6f9f7;--card:#fff;
+        --accent:#0f7a5a;--warn:#9a6a00;--danger:#a8101a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.6 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:32px 20px 80px}
+  h1{font-size:30px;margin:0 0 4px} .sub{color:var(--mut);margin:0 0 24px}
+  h2{font-size:21px;margin:30px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+  h3{font-size:16px;margin:18px 0 4px}
+  code{background:#eef3f0;padding:1px 6px;border-radius:5px;font:13px Consolas,monospace}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        padding:14px 18px;margin:12px 0}
+  .warn{border-left:4px solid var(--warn);background:#fff8ea}
+  .danger{border-left:4px solid var(--danger);background:#fdeef0}
+  .ok{border-left:4px solid var(--accent);background:#eefaf4}
+  ol,ul{margin:6px 0 6px 22px} li{margin:4px 0}
+  table{border-collapse:collapse;width:100%;margin:10px 0}
+  td,th{border:1px solid var(--line);padding:7px 10px;text-align:left;font-size:14px}
+  th{background:#eef3f0}
+  .tag{display:inline-block;background:var(--accent);color:#fff;border-radius:6px;
+       padding:1px 8px;font-size:12px;margin-right:6px}
+</style>
+</head>
+<body><div class="wrap">
+
+<h1>Xiaomi Flash Studio</h1>
+<p class="sub">Convert Xiaomi MT7628 routers (Mi Router 4C / 4A-100M / R4AC) between
+stock firmware, <b>KeeneticOS 5.2.2</b> and <b>Padavan</b> — safely, with a full backup every time.</p>
+
+<div class="card ok">
+<b>What makes this safe</b>
+<ul>
+<li>It <b>always takes a full 16 MB backup first</b>, so you can always roll back.</li>
+<li>Every write to flash is <b>verified</b> (MD5) before the device is rebooted.</li>
+<li>It uses <b>each unit's own</b> Wi-Fi calibration (RF-EEPROM) and real MAC — never a generic one.</li>
+<li>It solves the traps that brick these routers (factory-mode, the 192.168.1.1 clash,
+the web-wizard Wi-Fi wipe, the "ghost" state).</li>
+</ul>
+</div>
+
+<h2>1. Before you start</h2>
+<ul>
+<li><b>Run as Administrator.</b> The tool changes network-adapter settings and routes.
+It will offer to relaunch elevated.</li>
+<li><b>Wire the router to this PC</b> with an Ethernet cable into one of the router's
+<b>LAN</b> ports. Wi-Fi internet on the PC can stay on.</li>
+<li>Pick the correct <b>wired adapter</b> at the top, then press <b>Detect device</b>.</li>
+</ul>
+
+<h2>2. The firmware files you provide</h2>
+<p>For safety and licensing, firmware images are <b>not shipped</b> inside the program.
+Put them in any folder and point the tool at them.</p>
+<table>
+<tr><th>File</th><th>Needed for</th><th>Notes</th></tr>
+<tr><td>KeeneticOS 5.2.2 base (16 MB)</td><td>Convert to KeeneticOS</td>
+<td>uImage at offset 0x50000. The tool checks it.</td></tr>
+<tr><td>Provisioning env (64 KB) <i>optional</i></td><td>Only a <b>never-Keenetic</b> stock unit</td>
+<td>See the security note below. If the unit was <b>ever</b> on KeeneticOS, the tool
+reuses the unit's own env automatically and you need no file.</td></tr>
+<tr><td>Padavan image</td><td>Convert to Padavan</td>
+<td>A full 16 MB image, or an OS-only TRX/sysupgrade (the tool picks the right write mode).</td></tr>
+<tr><td>A 16 MB backup</td><td>Roll back / restore</td>
+<td>Use a backup this tool made earlier (the safest rollback is the unit's own backup).</td></tr>
+</table>
+
+<h2>3. What each action does</h2>
+
+<h3><span class="tag">Convert to KeeneticOS 5.2.2</span></h3>
+<ol>
+<li>Gets the unit into <b>Breed</b> recovery (stock units are rooted over the network
+automatically; already-flashed units ask you to enter Breed by hand — unplug, hold RESET,
+power on, keep holding ~5–8 s).</li>
+<li>Takes a <b>full backup</b>.</li>
+<li>Builds a <b>per-unit image</b> (your KeeneticOS base + this unit's real MAC/calibration
++ a valid provisioning env).</li>
+<li>Writes it through Breed (keeping the installed Breed), waits for KeeneticOS,
+then applies your Wi-Fi / hostname settings <b>over the CLI</b> — so the web first-run
+wizard never runs and never wipes your Wi-Fi.</li>
+</ol>
+
+<h3><span class="tag">Convert to Padavan</span></h3>
+<p>Breed → backup → write the Padavan image, preserving the bootloader and the unit's
+EEPROM. Finish Padavan's own setup in its web UI afterwards.</p>
+
+<h3><span class="tag">Roll back / restore</span></h3>
+<p>Breed → safety backup → write the full image you choose. Tick
+<i>"remove Breed too"</i> only if you want the pure original bootloader back
+(otherwise Breed is kept so you can re-flash later).</p>
+
+<h3><span class="tag">Configure an existing KeeneticOS unit</span></h3>
+<p>Applies the clean settings (one SSID, WPA2, WPS/802.11r/RRM off, hostname, channel,
+timezone, NTP, admin password) to a unit already running KeeneticOS — over the CLI,
+reaching it over the cable even when its IP clashes with your home gateway.</p>
+
+<h3><span class="tag">Just take a full backup</span> / <span class="tag">Install Breed only</span></h3>
+<p>Backup: saves a 16 MB image to the output folder. Install Breed only: roots a stock
+unit and writes Breed, leaving the unit in Breed recovery (advanced).</p>
+
+<h2>4. Settings explained</h2>
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td>Wi-Fi name (SSID)</td><td>Use a <b>unique</b> name per unit if several are on one network
+(e.g. <code>MyWiFi-1</code>) to avoid clashes.</td></tr>
+<tr><td>Channel</td><td>Use <b>1, 6 or 11</b> only (the non-overlapping 2.4 GHz channels).</td></tr>
+<tr><td>Mode</td><td><b>Router</b> = a normal router. <b>Access point / extender</b> = joins an
+existing network (one SSID everywhere, seamless roaming).</td></tr>
+<tr><td>New admin password</td><td>Set on the unit during conversion/config, so the web wizard
+is already satisfied.</td></tr>
+<tr><td>Stock router password</td><td>The Mi Wi-Fi web password of a <b>stock</b> unit — needed
+only to root it for the Breed install.</td></tr>
+</table>
+
+<h2>5. When you are done</h2>
+<p>Press <b>"Finish &amp; restore my internet"</b>. The tool removes the temporary static IP
+and host route it used to reach the router, and your PC returns to normal (internet back).</p>
+
+<h2>6. Troubleshooting</h2>
+<div class="card"><b>"Nothing answered" on Detect.</b> Check the cable is in a LAN port and the
+router has power. For Breed, unplug, hold RESET, power on and keep holding until the LED blinks.</div>
+<div class="card"><b>Router not reachable although ping works, web times out.</b> Normal after a
+KeeneticOS web password is set — the web admin is blocked on this port but the CLI (telnet) is
+open, and the tool uses the CLI. Use <i>Configure an existing KeeneticOS unit</i>.</div>
+<div class="card"><b>Model not recognised.</b> This tool is for <b>MT7628</b> Xiaomi boards
+(4C/4A-100M/R4AC). Do not flash a different SoC — it will brick. The tool warns and lets you stop.</div>
+<div class="card warn"><b>Telnet didn't come up after rooting.</b> The stock firmware version may be
+too new for the exploit. Update/downgrade notes: the OpenWRTInvasion project lists supported versions.</div>
+
+<h2>7. Security &amp; licensing notes</h2>
+<div class="card danger">
+<b>The provisioning env carries a secret.</b> It contains a Keenetic service identity.
+Only a <b>never-Keenetic stock</b> unit needs one, and whoever gives it to you should know it
+ties the unit to a cloud identity. <b>Use such a unit offline / as a LAN access point only,
+do not use Keenetic cloud on it, and do not share the env file.</b> Units that were ever on
+KeeneticOS do not need any env file — the tool reuses the unit's own.
+</div>
+<div class="card">
+Firmware images (KeeneticOS, Padavan) are the property of their authors and are not
+distributed with this tool — you supply them. Breed and the root tools are the public work of
+their respective authors. This program only automates and verifies the flashing steps.
+</div>
+
+<p class="sub" style="margin-top:28px">Logs and backups are saved under
+<code>%USERPROFILE%\XiaomiFlashStudio\</code>. Keep your backups somewhere safe.</p>
+
+</div></body></html>

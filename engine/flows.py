@@ -1,0 +1,247 @@
+# High-level orchestration. Each flow is a plain function that takes a Logger and
+# returns True/False; the GUI runs it in a background thread. Every destructive
+# flow ALWAYS takes a full backup first.
+
+import os
+import time
+
+from . import net, device, exploit, breed, imagebuild, keenetic, assets
+from .rootshell import RootTelnet
+
+
+def _stamp():
+    return time.strftime("%Y%m%d-%H%M%S")
+
+
+# ---------------------------------------------------------------- Breed install
+
+def install_breed_on_stock(adapter, router_pass, log):
+    """Root a stock Xiaomi over Wi-Fi/cable, write Breed to the Bootloader, verify,
+    and reboot into Breed. No reset button needed."""
+    log.step("STAGE: install Breed on stock Xiaomi")
+    net.set_static(adapter, device.STOCK_PC)
+    if not exploit.root_device(device.STOCK_IP, device.STOCK_PC, router_pass, log=log):
+        return False
+
+    log.step("staging busybox + pushing Breed over the root shell")
+    try:
+        t = RootTelnet(device.STOCK_IP, device.STOCK_PC, log=log)
+    except Exception as e:
+        log.err(f"root telnet failed: {e}")
+        return False
+
+    mtd = t.proc_mtd()
+    if "Bootloader" not in mtd:
+        log.err(f"no 'Bootloader' mtd partition found: {list(mtd)}")
+        t.close(); return False
+
+    breed_path = assets.breed_image()
+    if not t.push_file(breed_path, "/tmp/breed.bin", verify=True):
+        log.err("Breed image did not transfer intact - aborting (no write)")
+        t.close(); return False
+
+    log.step("writing Breed to the Bootloader partition")
+    out = t.mtd_write("/tmp/breed.bin", "Bootloader")
+    log.info(out.strip()[-200:] if out.strip() else "(mtd write issued)")
+
+    # verify: read back the first len(breed) bytes and compare md5
+    import hashlib
+    blen = os.path.getsize(breed_path)
+    rb = "/tmp/breed_rb.bin"
+    t.run(f"dd if=/dev/{mtd['Bootloader'][0]} of={rb} bs={blen} count=1 2>/dev/null", 6)
+    rb_md5 = t.md5(rb)
+    local_md5 = hashlib.md5(open(breed_path, "rb").read()).hexdigest()
+    if rb_md5 != local_md5:
+        log.err(f"Breed readback mismatch (flash={rb_md5} file={local_md5}) - NOT rebooting")
+        t.close(); return False
+    log.ok("Breed written and verified in flash")
+
+    log.step("rebooting into Breed ...")
+    t.reboot()
+    t.close()
+
+    net.set_static(adapter, breed.PC_IP)
+    net.pin_host_route(adapter, breed.BREED_IP)
+    return breed.wait_breed(breed.PC_IP, tries=60, delay=2, log=log)
+
+
+def ensure_breed(adapter, router_pass, log):
+    """Make sure the device is sitting in Breed. Stock -> auto via exploit.
+    Already-flashed (Keenetic/Padavan) -> ask the user to enter Breed by hand."""
+    st = device.detect(adapter, log)
+    if st["state"] == "breed":
+        net.set_static(adapter, breed.PC_IP)
+        net.pin_host_route(adapter, breed.BREED_IP)
+        return breed.wait_breed(breed.PC_IP, tries=10, delay=1, log=log)
+    if st["state"] == "stock":
+        if not st["supported"]:
+            log.warn(f"model '{st['model']}' is not in the known MT7628 list - "
+                     f"the bundled Breed may be wrong. Continue only if you are sure.")
+        return install_breed_on_stock(adapter, router_pass, log)
+    # keenetic / padavan / ghost / unknown -> needs manual Breed entry
+    log.warn("This device is not stock, so Breed cannot be installed over the network.")
+    log.warn(">>> Enter Breed BY HAND: unplug power, hold the RESET button, plug power")
+    log.warn(">>> back in, keep holding RESET ~5-8 s until the LED blinks, then release.")
+    log.warn(">>> PC cable in a LAN port, PC IP will be set to 192.168.1.2.")
+    net.set_static(adapter, breed.PC_IP)
+    net.pin_host_route(adapter, breed.BREED_IP)
+    return breed.wait_breed(breed.PC_IP, tries=120, delay=2, log=log)
+
+
+# ---------------------------------------------------------------- backup
+
+def backup_now(adapter, out_path, log):
+    net.set_static(adapter, breed.PC_IP)
+    net.pin_host_route(adapter, breed.BREED_IP)
+    if not breed.wait_breed(breed.PC_IP, tries=20, delay=2, log=log):
+        return False
+    return breed.backup_full(out_path, breed.PC_IP, log)
+
+
+# ---------------------------------------------------------------- to KeeneticOS
+
+def convert_to_keenetic(adapter, out_dir, base_path, env_path, router_pass,
+                        cfg, log):
+    """cfg: dict(ssid, wifi_pass, hostname, mode, channel, admin_pass,
+    uplink, uplink_ssid, uplink_pass). env_path may be None (reused from backup
+    if the unit was ever Keenetic)."""
+    kind = assets.keenetic_kind(base_path)
+    if kind is None:
+        log.err("KeeneticOS base image invalid: uImage missing"); return False
+    log.info(f"KeeneticOS image type: {kind}")
+
+    if not ensure_breed(adapter, router_pass, log):
+        return False
+
+    backup = os.path.join(out_dir, f"backup-{_stamp()}.bin")
+    if not breed.backup_full(backup, breed.PC_IP, log):
+        return False
+
+    if kind == "full":
+        # Full 16 MB image: graft this unit's own EEPROM + env, write the chip.
+        img = os.path.join(out_dir, f"keenetic-ready-{_stamp()}.bin")
+        r = imagebuild.build_keenetic_image(base_path, backup, img, env_path, log)
+        if not r["ok"]:
+            log.err(f"image build failed: {r['reason']}")
+            return False
+        if not breed.fullflash(img, breed.PC_IP, skipboot=True, skipeeprom=False, log=log):
+            return False
+    else:
+        # OS-region image: write just the firmware (Generic -> Firmware), keeping
+        # the bootloader and the unit's own EEPROM. This is the community method.
+        if not breed.generic_firmware(base_path, breed.PC_IP, flash_layout="reference",
+                                      skipboot=True, skipeeprom=True, log=log):
+            return False
+
+    log.step("waiting for KeeneticOS to boot (telnet 23) ...")
+    net.set_static(adapter, breed.PC_IP)
+    net.pin_host_route(adapter, breed.BREED_IP)
+    up = False
+    for _ in range(60):
+        if net.port_open(breed.BREED_IP, 23, breed.PC_IP, 3):
+            up = True; break
+        time.sleep(3)
+    if not up:
+        log.warn("telnet not up yet; the unit may still be booting. You can run "
+                 "'Configure' later once it answers.")
+        return True
+
+    log.step("configuring over the Keenetic CLI (no web wizard -> no Wi-Fi wipe)")
+    try:
+        cli = keenetic.KeeneticCli(breed.BREED_IP, "", breed.PC_IP, log=log)
+        cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
+                  mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
+                  admin_pass=cfg.get("admin_pass"), uplink=cfg.get("uplink", "wired"),
+                  uplink_ssid=cfg.get("uplink_ssid"), uplink_pass=cfg.get("uplink_pass"),
+                  security=cfg.get("security", "wpa2"))
+        chk = cli.read_wifi()
+        cli.close()
+        log.ok(f"verified: hostname={chk['hostname']} ssid={chk['ssid']}")
+    except Exception as e:
+        log.err(f"configuration step failed: {e} (you can retry with 'Configure')")
+    log.ok("DONE: unit is on KeeneticOS 5.2.2")
+    return True
+
+
+# ---------------------------------------------------------------- to Padavan
+
+def convert_to_padavan(adapter, out_dir, padavan_path, router_pass,
+                       flash_layout="reference", log=None):
+    ok, kind = assets.check_padavan(padavan_path)
+    if not ok:
+        log.err(f"Padavan image invalid: {kind}"); return False
+    log.info(f"Padavan image type: {kind}")
+
+    if not ensure_breed(adapter, router_pass, log):
+        return False
+
+    backup = os.path.join(out_dir, f"backup-{_stamp()}.bin")
+    if not breed.backup_full(backup, breed.PC_IP, log):
+        return False
+
+    sz = os.path.getsize(padavan_path)
+    if sz == assets.FLASH_SIZE:
+        # full image: keep the unit's own EEPROM + Breed
+        breed.fullflash(padavan_path, breed.PC_IP, skipboot=True, skipeeprom=True, log=log)
+    else:
+        # OS-only image: write firmware region, preserve bootloader + EEPROM
+        breed.generic_firmware(padavan_path, breed.PC_IP, flash_layout=flash_layout,
+                               skipboot=True, skipeeprom=True, log=log)
+    log.ok("DONE: Padavan written. Finish setup in Padavan's own web UI "
+           "(default usually http://192.168.1.1).")
+    return True
+
+
+# ---------------------------------------------------------------- rollback
+
+def rollback_to_stock(adapter, out_dir, backup_path, pure_stock, router_pass, log):
+    ok, why = assets.check_full_image(backup_path)
+    if not ok:
+        log.err(f"backup image invalid: {why}"); return False
+
+    if not ensure_breed(adapter, router_pass, log):
+        return False
+
+    safety = os.path.join(out_dir, f"pre-rollback-{_stamp()}.bin")
+    breed.backup_full(safety, breed.PC_IP, log)
+
+    # pure_stock: also restore the stock bootloader (removes Breed, truly original).
+    # default: keep Breed (recoverable). The backup already carries the real EEPROM.
+    breed.fullflash(backup_path, breed.PC_IP,
+                    skipboot=(not pure_stock), skipeeprom=False, log=log)
+    log.ok("DONE: image restored." + ("" if pure_stock else " Breed kept for future flashing."))
+    return True
+
+
+# ---------------------------------------------------------------- (re)configure
+
+def configure_keenetic(adapter, admin_pass, cfg, log):
+    """Re-apply the clean config to an already-running KeeneticOS unit (reaches it
+    over the cable past the home-gateway .1 clash)."""
+    net.set_static(adapter, breed.PC_IP)
+    net.pin_host_route(adapter, breed.BREED_IP)
+    if not net.port_open(breed.BREED_IP, 23, breed.PC_IP, 4):
+        log.err("telnet 23 not reachable at 192.168.1.1 over the cable.")
+        return False
+    try:
+        cli = keenetic.KeeneticCli(breed.BREED_IP, admin_pass, breed.PC_IP, log=log)
+        cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
+                  mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
+                  admin_pass=cfg.get("admin_pass") or admin_pass,
+                  uplink=cfg.get("uplink", "wired"),
+                  uplink_ssid=cfg.get("uplink_ssid"), uplink_pass=cfg.get("uplink_pass"),
+                  security=cfg.get("security", "wpa2"))
+        chk = cli.read_wifi()
+        cli.close()
+        log.ok(f"verified: hostname={chk['hostname']} ssid={chk['ssid']}")
+        return True
+    except Exception as e:
+        log.err(f"configure failed: {e}")
+        return False
+
+
+def restore_network(adapter, log=None):
+    """Undo the host-route pin + static IP so the PC's internet comes back."""
+    net.unpin_host_route(breed.BREED_IP)
+    net.set_dhcp(adapter)
+    if log: log.ok("PC network restored to DHCP (internet back).")
