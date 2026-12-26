@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.9"
+VERSION = "1.2.10"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -37,6 +37,13 @@ STATE_COLORS = {
     "stock": "#9a6a00", "breed": "#59a7ff", "keenetic": C_ACCENT,
     "padavan": "#7a4fd0", "ghost": C_DANGER, "unknown": C_MUT,
 }
+
+def _ellip(s, n):
+    """Trim a string to n characters with a trailing … so a long status never
+    runs off the edge of a row (the full text is shown in a hover tooltip)."""
+    s = s or ""
+    return s if len(s) <= n else s[: n - 1].rstrip() + "\u2026"
+
 
 HOME_OUT = os.path.join(os.path.expanduser("~"), "XiaomiFlashStudio")
 OUT_DIR = os.path.join(HOME_OUT, "output")
@@ -190,9 +197,13 @@ class App:
         self.lbl_lang = tk.Label(inner, bg=C_HEAD, fg="#8fc9b4", font=(FONT, 10))
         self.lbl_lang.pack(side="right", padx=(0, 8))
         self.tx.append((self.lbl_lang, "language"))
-        self.lbl_sub = tk.Label(head, bg=C_HEAD, fg="#bfe0d4", font=(FONT, 9),
+        subrow = tk.Frame(head, bg=C_HEAD)
+        subrow.pack(fill="x", padx=18, pady=(0, 10))
+        tk.Label(subrow, text="\u00A9 YyndamCode", bg=C_HEAD, fg="#6fae97",
+                 font=(FONT, 9, "bold")).pack(side="right", padx=(10, 0))
+        self.lbl_sub = tk.Label(subrow, bg=C_HEAD, fg="#bfe0d4", font=(FONT, 9),
                                 anchor="w")
-        self.lbl_sub.pack(fill="x", padx=18, pady=(0, 10))
+        self.lbl_sub.pack(side="left", fill="x", expand=True)
         self.tx.append((self.lbl_sub, "subtitle"))
 
         # body = scrollable cards (top, expand) + fixed log + fixed action bar (bottom)
@@ -345,8 +356,10 @@ class App:
         ent = tk.Entry(row, textvariable=var, width=34, bg=C_FIELD, relief="flat",
                        highlightbackground=C_BORDER, highlightthickness=1,
                        font=(FONT, 10)); ent.pack(side="left", padx=6, ipady=3)
-        status = tk.Label(row, text="", bg=C_CARD, width=22, anchor="w", font=(FONT, 9))
+        status = tk.Label(row, text="", bg=C_CARD, width=24, anchor="w", font=(FONT, 9))
         status.pack(side="left", padx=4)
+        status._full = ""
+        self._tip(status, lambda s=status: s._full)
 
         def pick():
             p = filedialog.askopenfilename(title=self.t(key))
@@ -356,10 +369,11 @@ class App:
         def check(*_):
             p = var.get().strip()
             if not p:
-                status.config(text=""); return
+                status._full = ""; status.config(text=""); return
             ok, why = validator(p)
-            status.config(text=("✓ " + why) if ok else ("✗ " + why),
-                          fg=(C_ACCENT if ok else C_DANGER))
+            full = ("✓ " + why) if ok else ("✗ " + why)
+            status._full = full
+            status.config(text=_ellip(full, 24), fg=(C_ACCENT if ok else C_DANGER))
         self._btn(row, "browse", pick).pack(side="left")
         var.trace_add("write", check)
         return var
@@ -402,6 +416,32 @@ class App:
         x = max(0, mx + (mw - w) // 2)
         y = max(0, my + (mh - h) // 2)
         win.geometry(f"{w}x{h}+{x}+{y}")
+
+    def _tip(self, widget, getter):
+        """Attach a hover tooltip to a widget. `getter` returns the full text to
+        show (called each time, so a changing status stays correct); an empty
+        string shows nothing."""
+        state = {"win": None}
+
+        def show(_=None):
+            text = getter() if callable(getter) else getter
+            if not text or state["win"]:
+                return
+            tw = tk.Toplevel(widget); tw.wm_overrideredirect(True)
+            tw.configure(bg=C_INK)
+            tk.Label(tw, text=text, bg=C_INK, fg="#ffffff", font=(FONT, 9),
+                     justify="left", padx=8, pady=4).pack()
+            tw.update_idletasks()
+            x = widget.winfo_rootx()
+            y = widget.winfo_rooty() + widget.winfo_height() + 2
+            tw.geometry(f"+{x}+{y}")
+            state["win"] = tw
+
+        def hide(_=None):
+            if state["win"]:
+                state["win"].destroy(); state["win"] = None
+        widget.bind("<Enter>", show)
+        widget.bind("<Leave>", hide)
 
     # ---------------------------------------------------------------- i18n
     def _on_lang(self, _=None):
@@ -524,7 +564,12 @@ class App:
 
     def _set_busy(self, on):
         self.busy = on
-        self.btn_start.config(state="disabled" if on else "normal")
+        # while a flow runs, the START button shows a clear "working" label (not
+        # just a greyed-out "START") and the progress bar animates
+        if on:
+            self.btn_start.config(state="disabled", text=self.t("running"))
+        else:
+            self.btn_start.config(state="normal", text=self.t("start"))
         self.prog.start(12) if on else self.prog.stop()
 
     def _show_state(self, st):
@@ -764,7 +809,12 @@ class App:
     def _on_finish(self):
         ad = self._adapter()
         if ad:
-            self._run(lambda: flows.restore_network(ad, self.log))
+            def work():
+                flows.restore_network(ad, self.log)
+                # the cable adapter's IP changes back to DHCP here — refresh the
+                # picker so it shows the live IP, not the flash-time 192.168.1.2
+                self.root.after(0, self._refresh_adapters)
+            self._run(work)
 
     def _run(self, fn):
         self._set_busy(True)
@@ -956,7 +1006,7 @@ class App:
             old.deiconify(); old.lift(); return
         win = tk.Toplevel(self.root); self._bm_win = win
         win.title(self.t("bm_title")); win.configure(bg=C_CANVAS)
-        win.geometry("720x480"); win.minsize(640, 400); win.transient(self.root)
+        win.minsize(640, 400); win.transient(self.root); self._center(win, 720, 480)
         win.bind("<Destroy>", lambda e: setattr(self, "_bm_win", None)
                  if e.widget is win else None)
         hb = tk.Frame(win, bg=C_HEAD); hb.pack(fill="x")
@@ -1049,7 +1099,7 @@ class App:
             old.deiconify(); old.lift(); return
         win = tk.Toplevel(self.root); self._ba_win = win
         win.title(self.t("ba_title")); win.configure(bg=C_CANVAS)
-        win.geometry("700x560"); win.minsize(620, 480); win.transient(self.root)
+        win.minsize(620, 480); win.transient(self.root); self._center(win, 700, 560)
         win.bind("<Destroy>", lambda e: setattr(self, "_ba_win", None)
                  if e.widget is win else None)
         self._ba_stop = False
