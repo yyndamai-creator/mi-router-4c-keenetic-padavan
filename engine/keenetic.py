@@ -9,16 +9,41 @@ import re
 
 
 class KeeneticCli:
-    def __init__(self, host, admin_pass, src_ip=None, timeout=10, log=None):
-        self.p = admin_pass or ""
+    def __init__(self, host, admin_pass, src_ip=None, timeout=10, log=None,
+                 passwords=None):
         self.log = log
         self.s = socket.create_connection((host, 23), timeout=timeout,
                                           source_address=((src_ip, 0) if src_ip else None))
         self.s.settimeout(1.2)
+        # Candidate admin passwords to try, in order, de-duped. A re-flash of the
+        # SAME KeeneticOS keeps the old config AND its admin password, so an empty
+        # password no longer logs in and every config command is silently dropped
+        # (the device then keeps its old hostname/SSID). Try the likely ones.
+        cands = passwords if passwords is not None else [admin_pass or ""]
+        seen = set()
+        cands = [("" if c is None else c) for c in cands]
+        cands = [c for c in cands if not (c in seen or seen.add(c))] or [""]
+        self.p = cands[0]
         banner = self._read(3)
         if "ogin" in banner.lower():
-            self.send("admin"); self._read(1.5)
-            self.send(self.p); self._read(2.5)
+            for pw in cands:
+                self.send("admin"); self._read(1.2)
+                self.send(pw); out = self._read(2.2)
+                low = out.lower()
+                # success = we landed on a '>' command prompt; failure = the device
+                # re-shows 'Login:' / says the login was wrong (judge straight from
+                # the password response - probing with a blank line is unreliable at
+                # a login prompt, where a device may just re-print 'Login:').
+                if ">" in out and "incorrect" not in low and "fail" not in low and \
+                        not low.rstrip().endswith("login:"):
+                    self.p = pw
+                    return
+                # wrong password: the device is back at 'Login:', so the next loop's
+                # "admin" starts a fresh attempt.
+            if self.log:
+                self.log.warn("CLI login failed with the known passwords - the unit "
+                              "kept an old admin password, so the new settings may "
+                              "not apply. Set the stock/old password field and retry.")
 
     def _read(self, t):
         self.s.settimeout(t)

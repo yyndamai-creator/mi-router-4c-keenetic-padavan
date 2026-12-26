@@ -160,7 +160,10 @@ def convert_to_keenetic(adapter, out_dir, base_path, env_path, router_pass,
 
     log.step("configuring over the Keenetic CLI (no web wizard -> no Wi-Fi wipe)")
     try:
-        cli = keenetic.KeeneticCli(breed.BREED_IP, "", breed.PC_IP, log=log)
+        # A fresh unit boots with no password (""); a re-flash keeps the old one,
+        # which is usually the admin / stock password the user typed. Try them all.
+        cli = keenetic.KeeneticCli(breed.BREED_IP, "", breed.PC_IP, log=log,
+                                   passwords=["", cfg.get("admin_pass") or "", router_pass or ""])
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
                   admin_pass=cfg.get("admin_pass"), uplink=cfg.get("uplink", "wired"),
@@ -244,7 +247,8 @@ def configure_keenetic(adapter, admin_pass, cfg, log):
         log.err("telnet 23 not reachable at 192.168.1.1 over the cable.")
         return False
     try:
-        cli = keenetic.KeeneticCli(breed.BREED_IP, admin_pass, breed.PC_IP, log=log)
+        cli = keenetic.KeeneticCli(breed.BREED_IP, admin_pass, breed.PC_IP, log=log,
+                                   passwords=[admin_pass or "", cfg.get("admin_pass") or "", ""])
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
                   admin_pass=cfg.get("admin_pass") or admin_pass,
@@ -318,7 +322,8 @@ def verify_device(adapter, target, cfg=None, log=None):
     if target in ("keenetic", "configure") and state == "keenetic":
         try:
             admin = (cfg.get("admin_pass") or "")
-            cli = keenetic.KeeneticCli(breed.BREED_IP, admin, breed.PC_IP, log=None)
+            cli = keenetic.KeeneticCli(breed.BREED_IP, admin, breed.PC_IP, log=None,
+                                       passwords=[admin, ""])
             w = cli.read_wifi()
             cli.close()
             if cfg.get("hostname"):

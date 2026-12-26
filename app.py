@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.6"
+VERSION = "1.2.7"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -298,11 +298,11 @@ class App:
         c = self._card(top, "sec_cfg")
         g = tk.Frame(c, bg=C_CARD); g.pack(fill="x")
         self.v_ssid = self._entry(g, 0, 0, "f_ssid", "MyWiFi")
-        self.v_wifi = self._entry(g, 0, 2, "f_wifi", "")
+        self.v_wifi = self._entry(g, 0, 2, "f_wifi", "", secret=True)
         self.v_host = self._entry(g, 1, 0, "f_host", "router")
         self.v_chan = self._entry(g, 1, 2, "f_chan", "1", width=8)
-        self.v_admin = self._entry(g, 2, 0, "f_admin", "")
-        self.v_rpass = self._entry(g, 2, 2, "f_rpass", "")
+        self.v_admin = self._entry(g, 2, 0, "f_admin", "", secret=True)
+        self.v_rpass = self._entry(g, 2, 2, "f_rpass", "", secret=True)
         mf = tk.Frame(c, bg=C_CARD); mf.pack(fill="x", pady=(8, 0))
         self.lbl_mode = self._lbl(mf, "mode"); self.lbl_mode.pack(side="left")
         self.v_mode = tk.StringVar(value="router")
@@ -364,13 +364,44 @@ class App:
         var.trace_add("write", check)
         return var
 
-    def _entry(self, g, r, col, key, default="", width=22):
+    def _entry(self, g, r, col, key, default="", width=22, secret=False):
         lab = self._lbl(g, key); lab.grid(row=r, column=col, sticky="e", padx=4, pady=4)
         var = tk.StringVar(value=default)
+        if secret:
+            # password field: masked by default with an eye button to reveal it
+            holder = tk.Frame(g, bg=C_FIELD, highlightbackground=C_BORDER,
+                              highlightthickness=1)
+            holder.grid(row=r, column=col + 1, sticky="w", padx=4, pady=4)
+            e = tk.Entry(holder, textvariable=var, width=width - 3, bg=C_FIELD,
+                         relief="flat", highlightthickness=0, show="\u25CF",
+                         font=(FONT, 10))
+            e.pack(side="left", ipady=3, padx=(3, 0))
+            eye = tk.Label(holder, text="\U0001F441", bg=C_FIELD, fg=C_MUT,
+                           cursor="hand2", font=("Segoe UI Emoji", 11))
+            eye.pack(side="right", padx=5)
+
+            def toggle(_=None, e=e, eye=eye):
+                if e.cget("show"):
+                    e.config(show=""); eye.config(fg=C_ACCENT)
+                else:
+                    e.config(show="\u25CF"); eye.config(fg=C_MUT)
+            eye.bind("<Button-1>", toggle)
+            return var
         e = tk.Entry(g, textvariable=var, width=width, bg=C_FIELD, relief="flat",
                      highlightbackground=C_BORDER, highlightthickness=1, font=(FONT, 10))
         e.grid(row=r, column=col + 1, sticky="w", padx=4, pady=4, ipady=3)
         return var
+
+    def _center(self, win, w, h):
+        """Place a dialog centred over the main window (not the top-left corner)."""
+        self.root.update_idletasks()
+        mx, my = self.root.winfo_x(), self.root.winfo_y()
+        mw, mh = self.root.winfo_width(), self.root.winfo_height()
+        if mw <= 1:   # main window not mapped yet -> centre on screen
+            mx, my, mw, mh = 0, 0, win.winfo_screenwidth(), win.winfo_screenheight()
+        x = max(0, mx + (mw - w) // 2)
+        y = max(0, my + (mh - h) // 2)
+        win.geometry(f"{w}x{h}+{x}+{y}")
 
     # ---------------------------------------------------------------- i18n
     def _on_lang(self, _=None):
@@ -640,8 +671,9 @@ class App:
         Tk main thread, blocks with wait_window, returns bool."""
         win = tk.Toplevel(self.root)
         win.title(self.t("breed_title")); win.configure(bg=C_CANVAS)
-        win.geometry("600x600"); win.minsize(540, 560)
+        win.minsize(540, 560)
         win.transient(self.root)
+        self._center(win, 600, 600)
         choice = {"v": False}
 
         hb = tk.Frame(win, bg=C_HEAD); hb.pack(fill="x")
@@ -887,7 +919,8 @@ class App:
     def _verify_dialog(self, res):
         win = tk.Toplevel(self.root)
         win.title(self.t("vf_title")); win.configure(bg=C_CANVAS)
-        win.geometry("560x460"); win.minsize(480, 360); win.transient(self.root)
+        win.minsize(480, 360); win.transient(self.root)
+        self._center(win, 560, 460)
         ok = res.get("ok")
         band = C_ACCENT if ok else C_DANGER
         hb = tk.Frame(win, bg=band); hb.pack(fill="x")
