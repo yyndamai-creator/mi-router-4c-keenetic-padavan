@@ -150,12 +150,27 @@ class KeeneticCli:
         if L: L.ok("configuration applied and saved")
 
     def read_wifi(self):
-        out = self.run("show running-config", 6)
-        host = re.search(r"hostname (\S+)", out)
-        ssid = re.search(r"ssid (\S+)", out)
-        return {"hostname": host.group(1) if host else "",
-                "ssid": ssid.group(1) if ssid else "",
-                "raw": out}
+        """Read back the applied SSID + hostname. Uses a scoped 'show interface'
+        for the SSID (small output) and falls back to the running-config - the
+        full running-config can be long enough to truncate inside the read
+        window, which left both blank on a live unit after a good flash."""
+        ssid = ""
+        ap = self.run("show interface WifiMaster0/AccessPoint0", 3.5, optional=True)
+        m = re.search(r'ssid\s*[:=]?\s*"?([^"\r\n]+?)"?\s*$', ap, re.I | re.M)
+        if m:
+            ssid = m.group(1).strip()
+        # running-config for the hostname (and SSID fallback). Read long; a big
+        # config can take several seconds to stream over telnet.
+        rc = self.run("show running-config", 9, optional=True)
+        host = ""
+        hm = re.search(r'(?:^|\s)hostname\s+"?([^"\r\n]+?)"?\s*$', rc, re.I | re.M)
+        if hm:
+            host = hm.group(1).strip()
+        if not ssid:
+            sm = re.search(r'(?:^|\s)ssid\s+"?([^"\r\n]+?)"?\s*$', rc, re.I | re.M)
+            if sm:
+                ssid = sm.group(1).strip()
+        return {"hostname": host, "ssid": ssid, "raw": ap + "\n---\n" + rc}
 
     def close(self):
         try:

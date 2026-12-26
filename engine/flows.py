@@ -8,6 +8,11 @@ import time
 from . import net, device, exploit, breed, imagebuild, keenetic, assets
 from .rootshell import RootTelnet
 
+# The GUI sets this to a callable () -> bool: it shows the illustrated "enter
+# Breed by hand" modal and returns True when the user confirms, False to cancel.
+# Left None by headless/CLI callers (they just wait for Breed).
+MANUAL_BREED_PROMPT = None
+
 
 def _stamp():
     return time.strftime("%Y%m%d-%H%M%S")
@@ -83,6 +88,13 @@ def ensure_breed(adapter, router_pass, log):
     log.warn(">>> Enter Breed BY HAND: unplug power, hold the RESET button, plug power")
     log.warn(">>> back in, keep holding RESET ~5-8 s until the LED blinks, then release.")
     log.warn(">>> PC cable in a LAN port, PC IP will be set to 192.168.1.2.")
+    # the GUI installs a prompt here: an illustrated modal with a Continue button,
+    # so the user isn't left reading log lines. It blocks until they confirm (or
+    # cancel). Headless/CLI callers leave the hook None and we just wait.
+    if MANUAL_BREED_PROMPT is not None:
+        if not MANUAL_BREED_PROMPT():
+            log.warn("cancelled - Breed entry not confirmed.")
+            return False
     net.set_static(adapter, breed.PC_IP)
     net.pin_host_route(adapter, breed.BREED_IP)
     return breed.wait_breed(breed.PC_IP, tries=120, delay=2, log=log)
@@ -265,10 +277,30 @@ def verify_device(adapter, target, cfg=None, log=None):
     if log: log.step("verifying the result ...")
     st = device.detect(adapter, log)
     state = st["state"]
-    checks = []
 
     want = {"keenetic": "keenetic", "padavan": "padavan",
             "breed": "breed"}.get(target)
+    # A freshly flashed unit reboots once after the first config, and Breed (the
+    # bootloader) holds 192.168.1.1 for a few seconds on every boot - so a probe
+    # fired right after the flash can catch Breed mid-reboot and cry wolf. If we
+    # wanted an OS and got a boot-transient state, wait for it to settle. Stays
+    # on the .1 subnet (fast, doesn't re-switch to the stock subnet each time).
+    if want in ("keenetic", "padavan") and state != want and \
+            state in ("breed", "unknown", "ghost"):
+        if log: log.step(f"{want} may still be booting - waiting for it to settle ...")
+        net.set_static(adapter, device.LAN_PC)
+        net.pin_host_route(adapter, device.LAN_IP)
+        for _ in range(18):          # up to ~90 s
+            time.sleep(5)
+            kind, detail = device._probe_lan(device.LAN_PC)
+            if kind == want:
+                state = kind
+                st["state"] = kind
+                st["detail"] = f"settled after reboot; {detail}"
+                if log: log.ok(f"{kind.upper()} is up now ({detail})")
+                break
+
+    checks = []
     # rollback can land on stock/keenetic/padavan/breed depending on the image;
     # backup/configure don't change the running firmware.
     if want:

@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.5"
+VERSION = "1.2.6"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -73,6 +73,8 @@ class App:
         self._build()
         self.root.after(120, self._drain)
         self.retranslate()
+        # when a flow needs Breed entered by hand, show the illustrated modal
+        flows.MANUAL_BREED_PROMPT = self._ask_breed
         self.log.info(f"{APP} {VERSION} ready. Output: {OUT_DIR}")
         self._refresh_adapters()
         self._autofill_firmware()
@@ -569,6 +571,119 @@ class App:
         self.root.after(0, show)
         ev.wait()
         return res["v"]
+
+    def _ask_breed(self):
+        """Illustrated 'enter Breed by hand' modal, called from a worker thread.
+        Blocks the worker until the user answers. Returns True to keep waiting
+        for Breed, False to cancel the flow."""
+        ev = threading.Event(); res = {"v": False}
+        def show():
+            try:
+                res["v"] = self._breed_dialog()
+            finally:
+                ev.set()
+        self.root.after(0, show)
+        ev.wait()
+        return res["v"]
+
+    def _draw_breed_art(self, cv, w):
+        """Draw a simple vector router with its RESET button and power jack, so
+        the step the user has to do by hand is obvious without reading. Redrawn
+        on resize so it stays centred."""
+        cv.delete("all")
+        h = 150
+        cx = w / 2
+        teal, line, amber, hot = C_HEAD, "#2c6f58", "#e0a300", C_DANGER
+
+        def rrect(x1, y1, x2, y2, r, **kw):
+            pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r,
+                   x2, y2, x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r,
+                   x1, y1 + r, x1, y1]
+            return cv.create_polygon(pts, smooth=True, **kw)
+
+        bw, bh = 300, 64
+        bx1, by1 = cx - bw / 2, 56
+        bx2, by2 = cx + bw / 2, 56 + bh
+        # two antennas
+        for ax in (bx1 + 40, bx2 - 40):
+            cv.create_line(ax, by1, ax, by1 - 34, width=5, fill=teal, capstyle="round")
+            cv.create_oval(ax - 5, by1 - 44, ax + 5, by1 - 34, fill=teal, outline="")
+        # body
+        rrect(bx1, by1, bx2, by2, 14, fill=teal, outline="")
+        rrect(bx1 + 8, by1 + 8, bx2 - 8, by2 - 8, 10, fill="", outline="#1c5a46")
+        # blinking LED on the body with little rays
+        lx, ly = bx1 + 36, (by1 + by2) / 2
+        cv.create_oval(lx - 7, ly - 7, lx + 7, ly + 7, fill=amber, outline="")
+        for dx, dy in ((-15, 0), (15, 0), (0, -15), (0, 15)):
+            cv.create_line(lx + dx * 0.7, ly + dy * 0.7, lx + dx, ly + dy,
+                           width=2, fill=amber, capstyle="round")
+        # RESET button on the body + down arrow + label above
+        rx, ry = cx + 30, (by1 + by2) / 2
+        cv.create_oval(rx - 9, ry - 9, rx + 9, ry + 9, fill=hot, outline="#ffffff", width=2)
+        cv.create_line(rx, by1 - 22, rx, by1 - 4, width=3, fill=hot, capstyle="round")
+        cv.create_polygon(rx - 6, by1 - 10, rx + 6, by1 - 10, rx, by1 - 2,
+                          fill=hot, outline="")
+        cv.create_text(rx, by1 - 30, text=self.t("breed_reset"), fill=hot,
+                       font=(FONT, 9, "bold"))
+        # power jack on the right with an arrow pushing in + label below
+        px = bx2 + 6
+        py = (by1 + by2) / 2
+        cv.create_rectangle(px, py - 8, px + 16, py + 8, fill=line, outline="")
+        cv.create_line(px + 54, py, px + 22, py, width=3, fill=line, capstyle="round")
+        cv.create_polygon(px + 30, py - 6, px + 30, py + 6, px + 20, py,
+                          fill=line, outline="")
+        cv.create_text(px + 20, by2 + 16, text=self.t("breed_power"), fill=C_MUT,
+                       font=(FONT, 9, "bold"), anchor="w")
+
+    def _breed_dialog(self):
+        """Modal with a drawn router illustration + numbered steps. Runs on the
+        Tk main thread, blocks with wait_window, returns bool."""
+        win = tk.Toplevel(self.root)
+        win.title(self.t("breed_title")); win.configure(bg=C_CANVAS)
+        win.geometry("600x600"); win.minsize(540, 560)
+        win.transient(self.root)
+        choice = {"v": False}
+
+        hb = tk.Frame(win, bg=C_HEAD); hb.pack(fill="x")
+        tk.Label(hb, text=self.t("breed_title"), bg=C_HEAD, fg="#ffffff",
+                 font=(FONT, 15, "bold"), anchor="w").pack(fill="x", padx=18, pady=(14, 2))
+        tk.Label(hb, text=self.t("breed_intro"), bg=C_HEAD, fg="#bfe0d4", anchor="w",
+                 wraplength=556, justify="left", font=(FONT, 9)).pack(
+                     fill="x", padx=18, pady=(0, 14))
+
+        cv = tk.Canvas(win, bg=C_CANVAS, height=150, highlightthickness=0)
+        cv.pack(fill="x", padx=16, pady=(14, 4))
+        cv.bind("<Configure>", lambda e: self._draw_breed_art(cv, e.width))
+
+        steps = tk.Frame(win, bg=C_CANVAS); steps.pack(fill="x", padx=20, pady=(6, 4))
+        for i in range(1, 5):
+            row = tk.Frame(steps, bg=C_CANVAS); row.pack(fill="x", pady=3)
+            badge = tk.Label(row, text=str(i), bg=C_ACCENT, fg="#ffffff",
+                             font=(FONT, 10, "bold"), width=2)
+            badge.pack(side="left", padx=(0, 10))
+            tk.Label(row, text=self.t(f"breed_s{i}"), bg=C_CANVAS, fg=C_INK, anchor="w",
+                     justify="left", wraplength=476, font=(FONT, 10)).pack(
+                         side="left", fill="x", expand=True)
+
+        tk.Label(win, text=self.t("breed_note"), bg=C_CANVAS, fg=C_MUT, anchor="w",
+                 justify="left", wraplength=540, font=(FONT, 9)).pack(
+                     fill="x", padx=20, pady=(6, 4))
+
+        ft = tk.Frame(win, bg=C_CANVAS); ft.pack(fill="x", side="bottom")
+        def ok():
+            choice["v"] = True; win.destroy()
+        def cancel():
+            choice["v"] = False; win.destroy()
+        self._dbtn(ft, self.t("breed_continue"), ok, kind="accent").pack(
+            side="right", padx=(6, 16), pady=12)
+        self._dbtn(ft, self.t("breed_cancel"), cancel).pack(side="right", pady=12)
+        win.protocol("WM_DELETE_WINDOW", cancel)
+        win.bind("<Escape>", lambda e: cancel())
+
+        win.update_idletasks()
+        win.grab_set()
+        win.wait_window()
+        return choice["v"]
 
     def _safety_gate(self, tgt, ad):
         """Run the model safety check before a destructive flash. Returns True to

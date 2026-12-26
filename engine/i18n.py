@@ -264,6 +264,18 @@ _EXTRA2 = {
         # model safety
         "ms_title": "Model check", "ms_block_t": "Cannot flash",
         "ms_proceed": "I'm sure — continue", "ms_cancel": "Cancel",
+        # manual Breed entry
+        "breed_title": "Enter Breed by hand",
+        "breed_intro": "This device already has a system, so Breed can't be installed "
+                       "over the network. Put the router into Breed by hand:",
+        "breed_s1": "Unplug the router's power.",
+        "breed_s2": "Press and hold the RESET button.",
+        "breed_s3": "While still holding RESET, plug the power back in.",
+        "breed_s4": "Keep holding ~5–8 s until the LED blinks, then release.",
+        "breed_note": "Keep the LAN cable to the PC connected. When the LED blinks, "
+                      "press Continue — the app will wait for Breed at 192.168.1.1.",
+        "breed_continue": "Continue", "breed_cancel": "Cancel",
+        "breed_reset": "RESET", "breed_power": "Power",
     },
     "ru": {
         "backups": "🗄 Бэкапы", "batch": "⧉ Пакет", "verify": "✓ Проверить",
@@ -299,6 +311,17 @@ _EXTRA2 = {
         "vf_pass": "Все проверки пройдены", "vf_fail": "Некоторые проверки требуют внимания",
         "ms_title": "Проверка модели", "ms_block_t": "Нельзя прошивать",
         "ms_proceed": "Уверен — продолжить", "ms_cancel": "Отмена",
+        "breed_title": "Войдите в Breed вручную",
+        "breed_intro": "На устройстве уже есть система, поэтому Breed нельзя установить "
+                       "по сети. Введите роутер в Breed вручную:",
+        "breed_s1": "Отключите питание роутера.",
+        "breed_s2": "Нажмите и держите кнопку RESET.",
+        "breed_s3": "Удерживая RESET, снова подключите питание.",
+        "breed_s4": "Держите ~5–8 с, пока светодиод не замигает, затем отпустите.",
+        "breed_note": "Кабель LAN к ПК оставьте подключённым. Когда светодиод замигает, "
+                      "нажмите «Продолжить» — программа будет ждать Breed на 192.168.1.1.",
+        "breed_continue": "Продолжить", "breed_cancel": "Отмена",
+        "breed_reset": "RESET", "breed_power": "Питание",
     },
     "tr": {
         "backups": "🗄 Yedekler", "batch": "⧉ Toplu", "verify": "✓ Doğrula",
@@ -335,6 +358,17 @@ _EXTRA2 = {
         "vf_pass": "Tüm kontroller geçti", "vf_fail": "Bazı kontroller gözden geçirilmeli",
         "ms_title": "Model kontrolü", "ms_block_t": "Flash edilemez",
         "ms_proceed": "Eminim — devam et", "ms_cancel": "İptal",
+        "breed_title": "Breed'e elle gir",
+        "breed_intro": "Bu cihazda zaten bir sistem var, bu yüzden Breed ağ üzerinden "
+                       "kurulamaz. Router'ı elle Breed'e sok:",
+        "breed_s1": "Router'ın gücünü çek (fişten çıkar).",
+        "breed_s2": "RESET düğmesine bas ve basılı tut.",
+        "breed_s3": "RESET'i tutmaya devam ederken gücü yeniden ver.",
+        "breed_s4": "LED yanıp sönene kadar ~5–8 sn tut, sonra bırak.",
+        "breed_note": "PC'ye giden LAN kablosu takılı kalsın. LED yanıp sönünce "
+                      "«Devam»a bas — program Breed'i 192.168.1.1'de bekleyecek.",
+        "breed_continue": "Devam", "breed_cancel": "İptal",
+        "breed_reset": "RESET", "breed_power": "Güç",
     },
 }
 for _l in LANGS:
