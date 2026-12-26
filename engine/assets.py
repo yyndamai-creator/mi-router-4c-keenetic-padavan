@@ -120,11 +120,31 @@ def check_padavan(path):
     return True, kinds.get(head, "raw/sysupgrade")
 
 
+def restore_kind(path):
+    """Classify an image for the rollback/restore slot:
+      'full'     - a 16 MB flash image (a backup or a per-unit dump);
+      'firmware' - an OS-region image starting with the uImage (a stock MiWiFi or
+                   other OS image flashed through Breed's Generic -> Firmware);
+      None       - neither.
+    """
+    if not path or not os.path.isfile(path):
+        return None
+    sz = os.path.getsize(path)
+    if sz == FLASH_SIZE:
+        return "full"
+    with open(path, "rb") as f:
+        if f.read(4) == UIMAGE_MAGIC and 0x80000 <= sz < FLASH_SIZE:
+            return "firmware"
+    return None
+
+
 def check_full_image(path):
-    """A full 16 MB image (for stock rollback or a prebuilt per-unit image)."""
+    """Accept a 16 MB backup/dump or an OS-region stock image."""
     if not path or not os.path.isfile(path):
         return False, "file not found"
-    sz = os.path.getsize(path)
-    if sz != FLASH_SIZE:
-        return False, f"not 16 MB ({sz} bytes)"
-    return True, "ok"
+    k = restore_kind(path)
+    if k == "full":
+        return True, "16 MB full image"
+    if k == "firmware":
+        return True, "stock/OS image (keeps boot+EEPROM)"
+    return False, "not a restorable image"

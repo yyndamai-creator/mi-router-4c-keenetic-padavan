@@ -13,22 +13,34 @@ import os
 import sys
 import hashlib
 
-REPO = "xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder"
-DL = "https://github.com/%s/releases/download" % REPO
+_GH = "https://github.com/%s/releases/download/%s/%s"
 
-# slot -> (filename, release tag, sha256 or None, human label)
+# slot -> (url, sha256 or None, human label). The images live in two public
+# community repos; each slot points straight at its release asset.
 CATALOG = {
-    "keenetic": ("Xiaomi_4C_5.2.2_5.02.C.2.0-1.bin", "kn2212-5.02.C.2.0-1",
-                 "5d4274958beff8628e711e9f6af9b8ef2787abeb58567e0ecb4a08b9a2860631",
-                 "KeeneticOS 5.2.2 (5.02.C.2.0-1)"),
-    "backup": ("Full_Xiaomi_4C_official_EnBreed_dump.bin", "r4cm-breed-0x50000",
-               None, "Stock MiWiFi full dump (16 MB, with Breed)"),
+    "keenetic": (
+        _GH % ("xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder",
+               "kn2212-5.02.C.2.0-1", "Xiaomi_4C_5.2.2_5.02.C.2.0-1.bin"),
+        "5d4274958beff8628e711e9f6af9b8ef2787abeb58567e0ecb4a08b9a2860631",
+        "KeeneticOS 5.2.2 (5.02.C.2.0-1)"),
+    "padavan": (
+        _GH % ("irisvn/Xiaomi-Padavan", "v3.4.3.9", "MI-4C_3.4.3.9-099.trx"),
+        "04b977b6e9a7f2a1ba54ded24270b26d40dfcbbd974a579764ed12063122d1e6",
+        "Padavan 3.4.3.9 (MI-4C)"),
+    "backup": (
+        _GH % ("xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder",
+               "r4cm-breed-0x50000", "MiWiFi_4C_2.14.506_Breed_0x50000.bin"),
+        "2167a35db884c28ef59aac47042bd300f74564acc7f690698f84d2fd0edc5ff0",
+        "Stock MiWiFi 2.14.506 (Chinese)"),
 }
 
 
 def url_for(slot):
-    fn, tag, _, _ = CATALOG[slot]
-    return "%s/%s/%s" % (DL, tag, fn)
+    return CATALOG[slot][0]
+
+
+def filename_for(slot):
+    return CATALOG[slot][0].rsplit("/", 1)[-1]
 
 
 def program_dir():
@@ -70,31 +82,31 @@ def discover():
              if os.path.isfile(os.path.join(d, n)) and not n.lower().endswith(
                  (".txt", ".md5", ".sha256", ".json"))]
 
-    def by_name(*words):
+    def exact(slot):
+        want = filename_for(slot).lower()
         for p in files:
-            low = os.path.basename(p).lower()
-            if all(w in low for w in words):
+            if os.path.basename(p).lower() == want:
                 return p
         return None
 
-    # KeeneticOS base
-    p = by_name("keenetic") or by_name("5.02.c") or by_name("kn2212")
-    if not p:
-        for f in files:
-            if _is_uimage_at0(f) and os.path.getsize(f) < 15 * 1024 * 1024:
-                p = f; break
+    def by_name(*words):
+        for p in files:
+            low = os.path.basename(p).lower()
+            if any(w in low for w in words):
+                return p
+        return None
+
+    # Match the shipped catalogue filenames first; keyword fallbacks are
+    # slot-specific so the three OS-region images never get mixed up.
+    p = exact("keenetic") or by_name("keenetic", "5.02.c", "kn2212")
     if p:
         found["keenetic"] = p
-
-    # Padavan (not shipped by the xiv3r repo; matched if the user adds one)
-    p = by_name("padavan")
+    p = exact("padavan") or by_name("padavan", "mi-4c", ".trx")
     if p:
         found["padavan"] = p
-
-    # stock / full dump for rollback
-    p = by_name("stock") or by_name("dump") or by_name("miwifi")
+    p = exact("backup") or by_name("miwifi", "stock", "dump", "2.14", "3.0.")
     if not p:
-        for f in files:
+        for f in files:                       # a user's own 16 MB backup
             if os.path.getsize(f) == 16 * 1024 * 1024:
                 p = f; break
     if p:
@@ -108,7 +120,8 @@ def download(slot, dest_dir, progress=None, log=None):
     import urllib.request
     if slot not in CATALOG:
         raise ValueError("unknown firmware slot: %s" % slot)
-    fn, tag, want, label = CATALOG[slot]
+    url, want, label = CATALOG[slot]
+    fn = filename_for(slot)
     os.makedirs(dest_dir, exist_ok=True)
     out = os.path.join(dest_dir, fn)
     if os.path.isfile(out) and want and _sha256(out) == want:

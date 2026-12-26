@@ -195,9 +195,11 @@ def convert_to_padavan(adapter, out_dir, padavan_path, router_pass,
 # ---------------------------------------------------------------- rollback
 
 def rollback_to_stock(adapter, out_dir, backup_path, pure_stock, router_pass, log):
-    ok, why = assets.check_full_image(backup_path)
-    if not ok:
-        log.err(f"backup image invalid: {why}"); return False
+    kind = assets.restore_kind(backup_path)
+    if kind is None:
+        log.err("restore image invalid (need a 16 MB backup or an OS image)")
+        return False
+    log.info(f"restore image type: {kind}")
 
     if not ensure_breed(adapter, router_pass, log):
         return False
@@ -205,10 +207,16 @@ def rollback_to_stock(adapter, out_dir, backup_path, pure_stock, router_pass, lo
     safety = os.path.join(out_dir, f"pre-rollback-{_stamp()}.bin")
     breed.backup_full(safety, breed.PC_IP, log)
 
-    # pure_stock: also restore the stock bootloader (removes Breed, truly original).
-    # default: keep Breed (recoverable). The backup already carries the real EEPROM.
-    breed.fullflash(backup_path, breed.PC_IP,
-                    skipboot=(not pure_stock), skipeeprom=False, log=log)
+    if kind == "full":
+        # A full 16 MB backup/dump carries the real EEPROM. pure_stock also writes
+        # the stock bootloader (removes Breed); otherwise keep Breed (recoverable).
+        breed.fullflash(backup_path, breed.PC_IP,
+                        skipboot=(not pure_stock), skipeeprom=False, log=log)
+    else:
+        # An OS-region stock image (e.g. Chinese MiWiFi): write the firmware only
+        # and keep the bootloader + EEPROM. pure_stock does not apply here.
+        breed.generic_firmware(backup_path, breed.PC_IP, flash_layout="reference",
+                               skipboot=True, skipeeprom=True, log=log)
     log.ok("DONE: image restored." + ("" if pure_stock else " Breed kept for future flashing."))
     return True
 

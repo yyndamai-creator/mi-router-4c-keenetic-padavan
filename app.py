@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -383,7 +383,7 @@ class App:
         dest = fw.firmware_dir()
 
         def work():
-            for slot in ("keenetic", "backup"):
+            for slot in ("keenetic", "padavan", "backup"):
                 try:
                     fw.download(slot, dest,
                                 progress=lambda d, t: None, log=self.log)

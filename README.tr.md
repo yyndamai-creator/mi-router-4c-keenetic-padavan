@@ -77,11 +77,19 @@ powershell -ExecutionPolicy Bypass -File build-exe.ps1
 
 ## Firmware
 
-İmajlar bu repoda tutulmuyor (KeeneticOS ve stok dump üçüncü-taraf yapılar).
-Sürüm ZIP'i bunları EXE'nin yanında getirir ve program `firmware/` klasöründen
-otomatik alır — hiçbir şey seçmen gerekmez. Halka açık
+Sürüm ZIP'i EXE'nin yanında üç hazır imaj getirir ve program `firmware/`
+klasöründen otomatik alır — hiçbir şey seçmen gerekmez:
+
+- **KeeneticOS 5.2.2** (topluluk KN-2212 yapısı) — asıl hedef.
+- **Padavan 3.4.3.9** (MI-4C) — alternatif özel yazılım.
+- **Stok MiWiFi 2.14.506** (Çince) — dönüştürülen routerı geri almak için.
+
+İmajlar bu repoda tutulmuyor (üçüncü-taraf yapılar); halka açık
 [xiv3r Mi-4C imaj reposundan](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
-indirilir ve SHA-256 ile doğrulanır.
+ve [irisvn Padavan reposundan](https://github.com/irisvn/Xiaomi-Padavan) indirilir
+ve SHA-256 ile doğrulanır. Kaynaktan mı çalıştırıyorsun? `tools\fetch-firmware.ps1`
+aynı üçünü indirir. İstersen herhangi bir alana kendi OpenWrt / ImmortalWrt ya da
+yedek imajını da verebilirsin.
 
 ## Nasıl çalışır (kısaca)
 

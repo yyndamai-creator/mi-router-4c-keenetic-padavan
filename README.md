@@ -80,12 +80,21 @@ powershell -ExecutionPolicy Bypass -File build-exe.ps1
 
 ## Firmware
 
-The images aren't committed to this repo (KeeneticOS and the stock dump are
-third-party builds). The release ZIP ships them next to the EXE, and the app
-picks them up automatically from the `firmware/` folder — you shouldn't have to
-browse for anything. They're pulled from the public
+The release ZIP ships three ready images next to the EXE, and the app picks them
+up automatically from the `firmware/` folder — you shouldn't have to browse for
+anything:
+
+- **KeeneticOS 5.2.2** (community KN-2212 build) — the main target.
+- **Padavan 3.4.3.9** (MI-4C) — the alternative custom firmware.
+- **Stock MiWiFi 2.14.506** (Chinese) — to roll a converted router back.
+
+The images aren't committed to this repo (they're third-party builds); they're
+pulled from the public
 [xiv3r Mi-4C image repo](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
-and checked against their SHA-256.
+and [irisvn Padavan repo](https://github.com/irisvn/Xiaomi-Padavan) and checked
+against their SHA-256. Running from source? `tools\fetch-firmware.ps1` downloads
+the same three. You can still point any field at your own OpenWrt / ImmortalWrt
+or backup image instead.
 
 ## How it works (short version)
 

@@ -53,20 +53,24 @@ It will offer to relaunch elevated.</li>
 <li>Pick the correct <b>wired adapter</b> at the top, then press <b>Detect device</b>.</li>
 </ul>
 
-<h2>2. The firmware files you provide</h2>
-<p>For safety and licensing, firmware images are <b>not shipped</b> inside the program.
-Put them in any folder and point the tool at them.</p>
+<h2>2. The firmware files</h2>
+<p>The release ZIP ships three ready images in the <code>firmware/</code> folder next
+to the program, and the tool fills them in by itself — you don't have to hunt for
+anything. You can still point any field at your own image instead.</p>
 <table>
 <tr><th>File</th><th>Needed for</th><th>Notes</th></tr>
-<tr><td>KeeneticOS 5.2.2 base (16 MB)</td><td>Convert to KeeneticOS</td>
-<td>uImage at offset 0x50000. The tool checks it.</td></tr>
+<tr><td>KeeneticOS 5.2.2 <i>(bundled)</i></td><td>Convert to KeeneticOS</td>
+<td>The community KN-2212 build. A 16 MB image or an OS-region uImage — the tool
+checks it and picks the right write mode.</td></tr>
+<tr><td>Padavan 3.4.3.9 <i>(bundled)</i></td><td>Convert to Padavan / OpenWrt / ImmortalWrt</td>
+<td>A full 16 MB image, or an OS-only TRX/sysupgrade. Drop in an OpenWrt or
+ImmortalWrt image here just the same.</td></tr>
+<tr><td>Stock MiWiFi 2.14.506 <i>(bundled)</i></td><td>Roll back to stock</td>
+<td>The Chinese stock image. Or use a 16 MB backup this tool made earlier — the
+safest rollback is the unit's own backup.</td></tr>
 <tr><td>Provisioning env (64 KB) <i>optional</i></td><td>Only a <b>never-Keenetic</b> stock unit</td>
 <td>See the security note below. If the unit was <b>ever</b> on KeeneticOS, the tool
 reuses the unit's own env automatically and you need no file.</td></tr>
-<tr><td>Padavan image</td><td>Convert to Padavan</td>
-<td>A full 16 MB image, or an OS-only TRX/sysupgrade (the tool picks the right write mode).</td></tr>
-<tr><td>A 16 MB backup</td><td>Roll back / restore</td>
-<td>Use a backup this tool made earlier (the safest rollback is the unit's own backup).</td></tr>
 </table>
 
 <h2>3. What each action does</h2>

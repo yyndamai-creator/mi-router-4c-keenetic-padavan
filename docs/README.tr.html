@@ -53,20 +53,24 @@ PC'nin Wi-Fi interneti açık kalabilir.</li>
 <li>Üstten doğru <b>kablolu adaptörü</b> seç, sonra <b>Cihazı algıla</b>'ya bas.</li>
 </ul>
 
-<h2>2. Senin sağladığın firmware dosyaları</h2>
-<p>Güvenlik ve lisans nedeniyle firmware imajları programın <b>içinde gelmez</b>.
-Herhangi bir klasöre koy ve aracı ona yönlendir.</p>
+<h2>2. Firmware dosyaları</h2>
+<p>Sürüm ZIP'i programın yanındaki <code>firmware/</code> klasöründe üç hazır imaj
+getirir ve araç bunları kendisi doldurur — hiçbir şey aramana gerek yok. İstersen
+herhangi bir alana kendi imajını da verebilirsin.</p>
 <table>
 <tr><th>Dosya</th><th>Ne için</th><th>Notlar</th></tr>
-<tr><td>KeeneticOS 5.2.2 temel (16 MB)</td><td>KeeneticOS'a dönüştürme</td>
-<td>0x50000'de uImage. Araç kontrol eder.</td></tr>
+<tr><td>KeeneticOS 5.2.2 <i>(yanında)</i></td><td>KeeneticOS'a dönüştürme</td>
+<td>Topluluk KN-2212 yapısı. 16 MB imaj ya da OS bölgesi uImage — araç kontrol edip
+doğru yazma modunu seçer.</td></tr>
+<tr><td>Padavan 3.4.3.9 <i>(yanında)</i></td><td>Padavan / OpenWrt / ImmortalWrt'a dönüştürme</td>
+<td>Tam 16 MB imaj veya sadece OS olan TRX/sysupgrade. OpenWrt ya da ImmortalWrt
+imajı da buraya konur.</td></tr>
+<tr><td>Stok MiWiFi 2.14.506 <i>(yanında)</i></td><td>Stoka geri dönüş</td>
+<td>Çince stok imaj. Ya da bu aracın daha önce aldığı bir 16 MB yedek — en güvenli
+geri dönüş cihazın kendi yedeğidir.</td></tr>
 <tr><td>Env bloğu (64 KB) <i>opsiyonel</i></td><td>Sadece <b>hiç Keenetic olmamış</b> stok cihaz</td>
 <td>Aşağıdaki güvenlik notuna bak. Cihaz <b>daha önce</b> KeeneticOS'ta olduysa, araç cihazın
 kendi env'ini otomatik kullanır, dosyaya gerek kalmaz.</td></tr>
-<tr><td>Padavan imajı</td><td>Padavan'a dönüştürme</td>
-<td>Tam 16 MB imaj veya sadece OS olan TRX/sysupgrade (araç doğru yazma modunu seçer).</td></tr>
-<tr><td>Bir 16 MB yedek</td><td>Geri dönüş / geri yükleme</td>
-<td>Bu aracın daha önce aldığı bir yedeği kullan (en güvenli geri dönüş cihazın kendi yedeğidir).</td></tr>
 </table>
 
 <h2>3. Her eylem ne yapar</h2>
