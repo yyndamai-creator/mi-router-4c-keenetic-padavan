@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -138,19 +138,19 @@ class App:
                          font=(FONT, 10, "bold" if kind == "accent" else "normal"),
                          padx=14, pady=7, highlightthickness=0)
 
-    def _info_button(self, parent, cmd):
-        """A single round ⓘ button that replaces the old Info + Help text
-        buttons: clicking it opens the help window, which has a button to the
-        full PDF manual. No text, so nothing to clip or translate."""
-        d = 34
-        cv = tk.Canvas(parent, width=d, height=d, bg=C_CARD,
+    def _info_button(self, parent, cmd, bg=C_CARD):
+        """A single round ⓘ button (top-right corner) that replaces the old
+        Info + Help text buttons: clicking it opens the help window, which has a
+        button to the full PDF manual. No text, so nothing to clip or translate."""
+        d = 30
+        cv = tk.Canvas(parent, width=d, height=d, bg=bg,
                        highlightthickness=0, cursor="hand2", takefocus=1)
 
         def draw(fill):
             cv.delete("all")
             cv.create_oval(2, 2, d - 2, d - 2, fill=fill, outline="")
             cv.create_text(d / 2, d / 2 + 1, text="i", fill="#ffffff",
-                           font=(FONT, 15, "bold"))
+                           font=(FONT, 14, "bold"))
         draw(C_ACCENT)
         cv.bind("<Enter>", lambda e: draw(C_ACCENT_D))
         cv.bind("<Leave>", lambda e: draw(C_ACCENT))
@@ -182,7 +182,10 @@ class App:
                  font=(FONT, 17, "bold")).pack(side="left")
         tk.Label(inner, text=f"v{VERSION}", bg=C_HEAD, fg="#8fc9b4",
                  font=(FONT, 10)).pack(side="left", padx=(8, 0), pady=(6, 0))
-        # language selector (right)
+        # round ⓘ help button in the top-right corner (opens guide + PDF)
+        self._info_btn = self._info_button(inner, self._guide, bg=C_HEAD)
+        self._info_btn.pack(side="right", padx=(10, 0))
+        # language selector (right, left of the ⓘ)
         self.cmb_lang = ttk.Combobox(inner, state="readonly", width=10,
                                      values=[i18n.LANG_NAMES[l] for l in i18n.LANGS])
         self.cmb_lang.current(i18n.LANGS.index(self.lang))
@@ -220,10 +223,7 @@ class App:
         self._bar_items.append(self._btn(barin, "open_out", lambda: os.startfile(OUT_DIR)))
         self.prog = ttk.Progressbar(barin, mode="indeterminate", length=120,
                                     style="Flat.Horizontal.TProgressbar")
-        # one round ⓘ in the top-right corner = help (opens the guide + PDF)
-        self._info_btn = self._info_button(barin, self._guide)
         self._bar_right.append(self.prog)
-        self._bar_right.append(self._info_btn)
         barin.config(height=self.btn_start.winfo_reqheight())
         barin.bind("<Configure>", lambda e: self._reflow_bar(e.width))
         self.root.after_idle(self._reflow_bar)

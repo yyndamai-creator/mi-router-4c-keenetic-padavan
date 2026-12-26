@@ -23,10 +23,18 @@ if ($LASTEXITCODE -ne 0) {
   & $py -m pip install --user pyinstaller
 }
 
+# refuse to build while an instance is running - it locks dist\ so PyInstaller
+# can't overwrite the EXE and we'd silently ship the OLD build (hit 2026-12-26).
+$running = Get-Process XiaomiFlashStudio -ErrorAction SilentlyContinue
+if ($running) {
+  throw "XiaomiFlashStudio.exe is running (PID $($running.Id -join ', ')). Close it and rebuild - otherwise the EXE can't be replaced and the old version would ship."
+}
+
 # clean old build
 Remove-Item -Recurse -Force build, dist, "XiaomiFlashStudio.spec" -ErrorAction SilentlyContinue
 
 # one-file, windowed (GUI), bundle assets + docs
+$started = Get-Date
 & $py -m PyInstaller --noconfirm --onefile --windowed `
   --name "XiaomiFlashStudio" `
   --add-data "assets;assets" `
@@ -34,10 +42,14 @@ Remove-Item -Recurse -Force build, dist, "XiaomiFlashStudio.spec" -ErrorAction S
   --collect-submodules requests `
   app.py
 
-if (Test-Path "dist\XiaomiFlashStudio.exe") {
-  Write-Host ""
-  Write-Host "BUILT: dist\XiaomiFlashStudio.exe"
-  Get-Item "dist\XiaomiFlashStudio.exe" | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
-} else {
-  throw "Build failed - see PyInstaller output above."
+# PyInstaller must have exited 0 AND actually produced a fresh EXE, or we stop:
+# an existence-only check once shipped a stale (locked) EXE.
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed (exit $LASTEXITCODE) - see output above." }
+if (-not (Test-Path "dist\XiaomiFlashStudio.exe")) { throw "Build failed - no EXE produced." }
+$exe = Get-Item "dist\XiaomiFlashStudio.exe"
+if ($exe.LastWriteTime -lt $started) {
+  throw "The EXE was not rebuilt (still the old file). Close any running copy and retry."
 }
+Write-Host ""
+Write-Host "BUILT: dist\XiaomiFlashStudio.exe"
+$exe | Select-Object Name, @{n="MB";e={[math]::Round($_.Length/1MB,1)}}
