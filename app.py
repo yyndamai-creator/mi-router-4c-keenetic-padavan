@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.10"
+VERSION = "1.2.11"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -172,7 +172,12 @@ class App:
     # ---------------------------------------------------------------- layout
     def _build(self):
         self.root.title(f"{APP} {VERSION}")
-        self.root.geometry("1000x820")
+        # open centred on the screen (not top-left / OS-cascaded)
+        w, h = 1000, 820
+        self.root.update_idletasks()
+        sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        x, y = max(0, (sw - w) // 2), max(0, (sh - h) // 2)
+        self.root.geometry(f"{w}x{h}+{x}+{y}")
         self.root.minsize(920, 720)
         self.root.configure(bg=C_CANVAS)
         self._style()
@@ -567,7 +572,10 @@ class App:
         # while a flow runs, the START button shows a clear "working" label (not
         # just a greyed-out "START") and the progress bar animates
         if on:
-            self.btn_start.config(state="disabled", text=self.t("running"))
+            # disabledforeground keeps the white "WORKING…" readable on the green
+            # button (a disabled tk button greys its text to near-invisible)
+            self.btn_start.config(state="disabled", text=self.t("running"),
+                                  disabledforeground="#ffffff")
         else:
             self.btn_start.config(state="normal", text=self.t("start"))
         self.prog.start(12) if on else self.prog.stop()

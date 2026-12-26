@@ -35,7 +35,10 @@ Remove-Item -Recurse -Force build, dist, "XiaomiFlashStudio.spec" -ErrorAction S
 
 # one-file, windowed (GUI), bundle assets + docs
 $started = Get-Date
-& $py -m PyInstaller --noconfirm --onefile --windowed `
+# --uac-admin bakes an elevation manifest into the EXE, so Windows asks for
+# admin rights at launch (the tool changes network adapters/routes) - no in-app
+# "run as admin?" question needed.
+& $py -m PyInstaller --noconfirm --onefile --windowed --uac-admin `
   --name "XiaomiFlashStudio" `
   --add-data "assets;assets" `
   --add-data "docs;docs" `

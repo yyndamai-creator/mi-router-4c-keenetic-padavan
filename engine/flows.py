@@ -112,22 +112,27 @@ def backup_now(adapter, out_path, log):
 
 # ---------------------------------------------------------------- to KeeneticOS
 
-def _wait_cli_ready(log, timeout=210):
+def _wait_cli_ready(log, timeout=300):
     """Wait for the KeeneticOS CLI to be ready to configure, and say HOW.
-    Returns "login"  -> the real login banner is up (re-flash: saved config +
-                        password loaded, a save will stick -> log in, then apply),
-            "open"   -> only a bare '(config)>' has stayed up with no reboot (a
-                        brand-new install with no saved config -> configure here),
-            None     -> never settled.
+    Returns "login"  -> the real login banner is up. This is the state whose
+                        config PERSISTS: a re-flash has reloaded its saved config
+                        and password, so logging in and saving sticks. ALWAYS the
+                        state we want.
+            "open"   -> last resort: only a bare firstboot '(config)>' was ever
+                        seen, right up to the timeout (never a login). Configuring
+                        here may NOT persist -> caller warns and the user re-runs.
+            None     -> never answered at all.
 
-    Right after a firmware write the unit answers telnet with a firstboot '(config)>'
-    whose config is NOT persisted; a re-flash then reboots and comes back at 'Login:'.
-    Taking 'Login:' as the go signal is what makes the new settings actually stick on
-    a re-flash. The telnet-dropped branch (reboot) resets the 'open' timer so a slow
-    firstboot is never mistaken for a fresh unit."""
+    Right after a firmware write the unit answers telnet on a FIRSTBOOT '(config)>'
+    console whose config is NOT saved; the unit then either switches that same
+    session to 'Login:' (fast units) or reboots once more and comes back at
+    'Login:' (slower units — this can take a couple of minutes). So the firstboot
+    '(config)>' always means "keep waiting"; only 'Login:' is the go signal. An
+    earlier build gave up on the firstboot console after 60 s and wrote settings
+    that the next reboot threw away — now we wait the whole timeout for 'Login:'."""
     ready = None
     deadline = time.time() + timeout
-    open_since = None
+    first_seen = None
     while time.time() < deadline:
         if net.port_open(breed.BREED_IP, 23, breed.PC_IP, 3):
             banner = keenetic.peek_banner(breed.BREED_IP, breed.PC_IP, 4)
@@ -135,15 +140,16 @@ def _wait_cli_ready(log, timeout=210):
                 ready = "login"
                 break
             if ">" in banner:
-                if open_since is None:
-                    open_since = time.time()
+                if first_seen is None:
+                    first_seen = time.time()
                     if log:
-                        log.step("firstboot CLI seen - waiting to see if a login appears ...")
-                elif time.time() - open_since >= 60:
+                        log.step("firstboot CLI seen - waiting for the real login "
+                                 "(the firstboot console does not save) ...")
+                # absolute last resort: the firstboot console never gave way to a
+                # login for the whole wait (rare) -> try it, caller will warn
+                elif time.time() - first_seen >= timeout - 24:
                     ready = "open"
                     break
-        else:
-            open_since = None
         time.sleep(4)
     return ready
 
@@ -189,6 +195,10 @@ def convert_to_keenetic(adapter, out_dir, base_path, env_path, router_pass,
         log.warn("the KeeneticOS CLI never settled; the unit may still be booting. "
                  "You can run 'Configure' once it answers.")
         return True
+    if ready == "open":
+        log.warn("only the firstboot console answered (no login). Applying anyway, "
+                 "but if the settings don't stick, run 'Configure' once the unit "
+                 "has fully booted.")
 
     log.step("configuring over the Keenetic CLI (no web wizard -> no Wi-Fi wipe)")
     try:
