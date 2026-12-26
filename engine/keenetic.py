@@ -12,38 +12,85 @@ class KeeneticCli:
     def __init__(self, host, admin_pass, src_ip=None, timeout=10, log=None,
                  passwords=None):
         self.log = log
-        self.s = socket.create_connection((host, 23), timeout=timeout,
-                                          source_address=((src_ip, 0) if src_ip else None))
-        self.s.settimeout(1.2)
-        # Candidate admin passwords to try, in order, de-duped. A re-flash of the
-        # SAME KeeneticOS keeps the old config AND its admin password, so an empty
-        # password no longer logs in and every config command is silently dropped
-        # (the device then keeps its old hostname/SSID). Try the likely ones.
+        self.host = host
+        self.src_ip = src_ip
+        self.timeout = timeout
+        # Candidate admin passwords to try. A re-flash of the SAME KeeneticOS keeps
+        # the old config AND its admin password, so an empty password no longer logs
+        # in and every config command is silently swallowed at the Login: prompt (no
+        # error token -> no warning) and the unit keeps its old hostname/SSID. Try
+        # the real passwords FIRST (empty last): a wrong first attempt can desync /
+        # trip the anti-bruteforce delay, which is why an empty-first list failed on
+        # a unit that actually had a password.
         cands = passwords if passwords is not None else [admin_pass or ""]
-        seen = set()
         cands = [("" if c is None else c) for c in cands]
-        cands = [c for c in cands if not (c in seen or seen.add(c))] or [""]
-        self.p = cands[0]
-        banner = self._read(3)
-        if "ogin" in banner.lower():
-            for pw in cands:
-                self.send("admin"); self._read(1.2)
-                self.send(pw); out = self._read(2.2)
-                low = out.lower()
-                # success = we landed on a '>' command prompt; failure = the device
-                # re-shows 'Login:' / says the login was wrong (judge straight from
-                # the password response - probing with a blank line is unreliable at
-                # a login prompt, where a device may just re-print 'Login:').
-                if ">" in out and "incorrect" not in low and "fail" not in low and \
-                        not low.rstrip().endswith("login:"):
-                    self.p = pw
-                    return
-                # wrong password: the device is back at 'Login:', so the next loop's
-                # "admin" starts a fresh attempt.
-            if self.log:
-                self.log.warn("CLI login failed with the known passwords - the unit "
-                              "kept an old admin password, so the new settings may "
-                              "not apply. Set the stock/old password field and retry.")
+        order = [c for c in cands if c]
+        if "" in cands or not order:
+            order.append("")
+        seen = set()
+        order = [c for c in order if not (c in seen or seen.add(c))] or [""]
+        self.p = order[0]
+        self._login(order)
+
+    def _open(self):
+        s = socket.create_connection((self.host, 23), timeout=self.timeout,
+                                     source_address=((self.src_ip, 0) if self.src_ip else None))
+        s.settimeout(1.2)
+        return s
+
+    def _read_until(self, tokens, t):
+        """Read (answering telnet IAC via _read) until any token appears or t secs."""
+        end = time.time() + t
+        buf = ""
+        while time.time() < end:
+            buf += self._read(0.6)
+            if any(tok in buf for tok in tokens):
+                break
+        return buf
+
+    def _login(self, order):
+        """Log in, trying each candidate password on its OWN fresh connection (so a
+        wrong attempt can't desync the next one). Keeps the first session that gets
+        to a '>' prompt."""
+        last = ""
+        for pw in order:
+            self.s = self._open()
+            banner = self._read_until(("ogin:", ">"), 4)
+            last = banner
+            low = banner.lower()
+            if ">" in banner and "ogin:" not in low:
+                self.p = pw                      # no login required (fresh unit)
+                if self.log:
+                    self.log.info("CLI: open session (no login prompt)")
+                return
+            self.send("admin")
+            self._read_until(("assword:", ">"), 3)
+            self.send(pw)
+            out = self._read(2.5)
+            last = out
+            low = out.lower()
+            if ">" in out and "incorrect" not in low and "fail" not in low and \
+                    not low.rstrip().endswith("login:"):
+                self.p = pw
+                if self.log:
+                    self.log.ok("CLI logged in (" +
+                                ("no password" if pw == "" else "password OK") + ")")
+                return
+            try:
+                self.s.close()
+            except Exception:
+                pass
+        # none worked: keep one open session so apply() still runs (harmlessly), but
+        # warn loudly and show what the device said, so the log is diagnostic.
+        self.s = self._open()
+        self._read(2)
+        self.p = order[0]
+        if self.log:
+            snip = " ".join(last.split())[:70]
+            self.log.warn("CLI login FAILED with the known passwords - the new "
+                          "settings will NOT apply. Type the unit's CURRENT admin "
+                          "password in the 'Stock router password' field and retry. "
+                          f"[device said: {snip}]")
 
     def _read(self, t):
         self.s.settimeout(t)
