@@ -188,6 +188,7 @@ _EXTRA = {
            "guide_for": "Steps for: ",
            "guide_tip": "Tip: the tool always makes a full backup first and verifies every "
                         "write. If anything looks wrong, stop and use the backup to roll back.",
+           "guide_pdf": "📄  Open PDF manual",
            "f_security": "Wi-Fi security:",
            "sec_wpa2": "WPA2 (most compatible)", "sec_wpa2wpa3": "WPA2 + WPA3",
            "sec_wpa3": "WPA3 only",
@@ -199,6 +200,7 @@ _EXTRA = {
            "guide_for": "Шаги для: ",
            "guide_tip": "Совет: программа всегда сначала делает полный бэкап и проверяет каждую "
                         "запись. Если что-то не так — остановитесь и откатитесь из бэкапа.",
+           "guide_pdf": "📄  Открыть PDF-руководство",
            "f_security": "Защита Wi-Fi:",
            "sec_wpa2": "WPA2 (совместимость)", "sec_wpa2wpa3": "WPA2 + WPA3",
            "sec_wpa3": "Только WPA3",
@@ -210,6 +212,7 @@ _EXTRA = {
            "guide_for": "Adımlar: ",
            "guide_tip": "İpucu: araç her zaman önce tam yedek alır ve her yazmayı doğrular. Bir şey "
                         "ters görünürse dur ve yedekten geri dön.",
+           "guide_pdf": "📄  PDF kılavuzu aç",
            "f_security": "Wi-Fi güvenliği:",
            "sec_wpa2": "WPA2 (en uyumlu)", "sec_wpa2wpa3": "WPA2 + WPA3",
            "sec_wpa3": "Yalnızca WPA3",

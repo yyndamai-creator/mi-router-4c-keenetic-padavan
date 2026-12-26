@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -138,6 +138,26 @@ class App:
                          font=(FONT, 10, "bold" if kind == "accent" else "normal"),
                          padx=14, pady=7, highlightthickness=0)
 
+    def _info_button(self, parent, cmd):
+        """A single round ⓘ button that replaces the old Info + Help text
+        buttons: clicking it opens the help window, which has a button to the
+        full PDF manual. No text, so nothing to clip or translate."""
+        d = 34
+        cv = tk.Canvas(parent, width=d, height=d, bg=C_CARD,
+                       highlightthickness=0, cursor="hand2", takefocus=1)
+
+        def draw(fill):
+            cv.delete("all")
+            cv.create_oval(2, 2, d - 2, d - 2, fill=fill, outline="")
+            cv.create_text(d / 2, d / 2 + 1, text="i", fill="#ffffff",
+                           font=(FONT, 15, "bold"))
+        draw(C_ACCENT)
+        cv.bind("<Enter>", lambda e: draw(C_ACCENT_D))
+        cv.bind("<Leave>", lambda e: draw(C_ACCENT))
+        for seq in ("<Button-1>", "<Return>", "<space>"):
+            cv.bind(seq, lambda e: cmd())
+        return cv
+
     def _lbl(self, parent, key=None, text=None, **kw):
         opts = dict(bg=kw.pop("bg", C_CARD), fg=kw.pop("fg", C_INK),
                     font=kw.pop("font", (FONT, 10)), anchor=kw.pop("anchor", "w"))
@@ -198,11 +218,12 @@ class App:
         self._bar_items.append(self._btn(barin, "verify", self._on_verify, kind="ghost"))
         self._bar_items.append(self._btn(barin, "finish", self._on_finish))
         self._bar_items.append(self._btn(barin, "open_out", lambda: os.startfile(OUT_DIR)))
-        self._bar_items.append(self._btn(barin, "info", self._guide, kind="ghost"))
-        self._bar_items.append(self._btn(barin, "help", self._help, kind="ghost"))
         self.prog = ttk.Progressbar(barin, mode="indeterminate", length=120,
                                     style="Flat.Horizontal.TProgressbar")
+        # one round ⓘ in the top-right corner = help (opens the guide + PDF)
+        self._info_btn = self._info_button(barin, self._guide)
         self._bar_right.append(self.prog)
+        self._bar_right.append(self._info_btn)
         barin.config(height=self.btn_start.winfo_reqheight())
         barin.bind("<Configure>", lambda e: self._reflow_bar(e.width))
         self.root.after_idle(self._reflow_bar)
@@ -694,6 +715,12 @@ class App:
                   fg="#ffffff", activebackground=C_ACCENT_D, activeforeground="#ffffff",
                   relief="flat", bd=0, cursor="hand2", font=(FONT, 10, "bold"),
                   padx=16, pady=7, highlightthickness=0).pack(side="right",
+                                                              padx=18, pady=12)
+        # open the full PDF manual from inside the help window
+        tk.Button(ft, text=self.t("guide_pdf"), command=self._help, bg="#e9efec",
+                  fg=C_INK, activebackground="#dde7e2", activeforeground=C_INK,
+                  relief="flat", bd=0, cursor="hand2", font=(FONT, 10),
+                  padx=14, pady=7, highlightthickness=0).pack(side="left",
                                                               padx=18, pady=12)
         win.bind("<Escape>", lambda e: win.destroy())
 
