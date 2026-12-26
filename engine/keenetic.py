@@ -71,6 +71,7 @@ class KeeneticCli:
         seen = set()
         order = [c for c in order if not (c in seen or seen.add(c))] or [""]
         self.p = order[0]
+        self.authed = False   # set True on a real login or a password-less open session
         self._login(order)
 
     def _open(self):
@@ -101,6 +102,7 @@ class KeeneticCli:
             low = banner.lower()
             if ">" in banner and "ogin:" not in low:
                 self.p = pw                      # no login required (fresh unit)
+                self.authed = True
                 if self.log:
                     self.log.info("CLI: open session (no login prompt)")
                 return
@@ -113,6 +115,7 @@ class KeeneticCli:
             if ">" in out and "incorrect" not in low and "fail" not in low and \
                     not low.rstrip().endswith("login:"):
                 self.p = pw
+                self.authed = True
                 if self.log:
                     self.log.ok("CLI logged in (" +
                                 ("no password" if pw == "" else "password OK") + ")")

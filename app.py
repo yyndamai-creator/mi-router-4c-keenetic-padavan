@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.11"
+VERSION = "1.2.12"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -267,6 +267,7 @@ class App:
         cv.pack(side="left", fill="both", expand=True)
         cv.config(yscrollcommand=csb.set)
         top = tk.Frame(cv, bg=C_CANVAS)
+        self._cards_root = top          # all input cards live here (locked while busy)
         tcid = cv.create_window((0, 0), window=top, anchor="nw")
         top.bind("<Configure>", lambda e: cv.config(scrollregion=cv.bbox("all")))
         cv.bind("<Configure>", lambda e: cv.itemconfig(tcid, width=e.width))
@@ -578,7 +579,37 @@ class App:
                                   disabledforeground="#ffffff")
         else:
             self.btn_start.config(state="normal", text=self.t("start"))
+        # lock every input while a flow runs, so SSID / password / firmware paths
+        # can't be changed mid-flash
+        self._set_inputs_enabled(not on)
         self.prog.start(12) if on else self.prog.stop()
+
+    def _set_inputs_enabled(self, on):
+        """Enable/disable every input in the cards (and the other action buttons)
+        so nothing can be edited while a flow is running. START is handled apart."""
+        state = "normal" if on else "disabled"
+
+        def walk(w):
+            for c in w.winfo_children():
+                cls = c.winfo_class()
+                try:
+                    if cls == "TCombobox":
+                        c.config(state=("readonly" if on else "disabled"))
+                    elif cls in ("Entry", "Radiobutton", "Checkbutton", "Button",
+                                 "TButton"):
+                        c.config(state=state)
+                except tk.TclError:
+                    pass
+                walk(c)
+        root = getattr(self, "_cards_root", None)
+        if root is not None:
+            walk(root)
+        for b in getattr(self, "_bar_items", []):
+            if b is not self.btn_start:
+                try:
+                    b.config(state=state)
+                except tk.TclError:
+                    pass
 
     def _show_state(self, st):
         key = "s_" + st["state"]

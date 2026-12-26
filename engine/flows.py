@@ -207,6 +207,17 @@ def convert_to_keenetic(adapter, out_dir, base_path, env_path, router_pass,
         # per candidate so a wrong try can't desync the next.
         cli = keenetic.KeeneticCli(breed.BREED_IP, "", breed.PC_IP, log=log,
                                    passwords=[cfg.get("admin_pass") or "", router_pass or "", ""])
+        if not cli.authed:
+            # could not log in (this unit already had an admin password we don't
+            # know). Don't run apply on a dead session (it just resets the socket) —
+            # stop cleanly and tell the user what to do.
+            cli.close()
+            log.err("could not log in to KeeneticOS — the settings were NOT applied. "
+                    "This unit already has an admin password. Type that CURRENT "
+                    "password in 'Stock router password' and run Convert (or "
+                    "Configure) again. If you don't know it, factory-reset the unit "
+                    "first (hold RESET ~10 s while it is powered on), then retry.")
+            return True
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
                   admin_pass=cfg.get("admin_pass"), uplink=cfg.get("uplink", "wired"),
@@ -292,6 +303,11 @@ def configure_keenetic(adapter, admin_pass, cfg, log):
     try:
         cli = keenetic.KeeneticCli(breed.BREED_IP, admin_pass, breed.PC_IP, log=log,
                                    passwords=[admin_pass or "", cfg.get("admin_pass") or "", ""])
+        if not cli.authed:
+            cli.close()
+            log.err("could not log in — type the unit's CURRENT admin password in "
+                    "'Stock router password' and try again.")
+            return False
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
                   admin_pass=cfg.get("admin_pass") or admin_pass,
