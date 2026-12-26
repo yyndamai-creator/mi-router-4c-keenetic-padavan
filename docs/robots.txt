@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://yyndamai-creator.github.io/mi-router-4c-keenetic-padavan/sitemap.xml
