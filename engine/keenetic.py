@@ -8,6 +8,47 @@ import time
 import re
 
 
+def peek_banner(host, src_ip=None, t=4):
+    """Open telnet, read the greeting WITHOUT logging in, close. Used to tell the
+    real KeeneticOS login banner (has 'Login:') from the firstboot early CLI (a
+    bare '(config)>' with no login, whose config does NOT persist). Answers telnet
+    IAC so the device keeps talking. Returns '' if it can't connect."""
+    try:
+        s = socket.create_connection((host, 23), timeout=5,
+                                     source_address=((src_ip, 0) if src_ip else None))
+    except Exception:
+        return ""
+    buf = b""
+    end = time.time() + t
+    try:
+        while time.time() < end:
+            s.settimeout(0.8)
+            try:
+                d = s.recv(65536)
+                if not d:
+                    break
+                out = b""; i = 0
+                while i < len(d):
+                    if d[i] == 255 and i + 2 < len(d):
+                        c = d[i + 1]
+                        out += bytes([255, 252 if c == 253 else 254, d[i + 2]])
+                        i += 3; continue
+                    buf += d[i:i + 1]; i += 1
+                if out:
+                    s.send(out)
+                if b"ogin:" in buf or b">" in buf:
+                    break
+            except socket.timeout:
+                if b"ogin:" in buf or b">" in buf:
+                    break
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+    return re.sub(r"\x1b\[K|\x1b\[\d+D", "", buf.decode("latin1", "replace"))
+
+
 class KeeneticCli:
     def __init__(self, host, admin_pass, src_ip=None, timeout=10, log=None,
                  passwords=None):

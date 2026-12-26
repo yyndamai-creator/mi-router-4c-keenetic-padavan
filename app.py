@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.8"
+VERSION = "1.2.9"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"

@@ -112,6 +112,42 @@ def backup_now(adapter, out_path, log):
 
 # ---------------------------------------------------------------- to KeeneticOS
 
+def _wait_cli_ready(log, timeout=210):
+    """Wait for the KeeneticOS CLI to be ready to configure, and say HOW.
+    Returns "login"  -> the real login banner is up (re-flash: saved config +
+                        password loaded, a save will stick -> log in, then apply),
+            "open"   -> only a bare '(config)>' has stayed up with no reboot (a
+                        brand-new install with no saved config -> configure here),
+            None     -> never settled.
+
+    Right after a firmware write the unit answers telnet with a firstboot '(config)>'
+    whose config is NOT persisted; a re-flash then reboots and comes back at 'Login:'.
+    Taking 'Login:' as the go signal is what makes the new settings actually stick on
+    a re-flash. The telnet-dropped branch (reboot) resets the 'open' timer so a slow
+    firstboot is never mistaken for a fresh unit."""
+    ready = None
+    deadline = time.time() + timeout
+    open_since = None
+    while time.time() < deadline:
+        if net.port_open(breed.BREED_IP, 23, breed.PC_IP, 3):
+            banner = keenetic.peek_banner(breed.BREED_IP, breed.PC_IP, 4)
+            if "ogin:" in banner.lower():
+                ready = "login"
+                break
+            if ">" in banner:
+                if open_since is None:
+                    open_since = time.time()
+                    if log:
+                        log.step("firstboot CLI seen - waiting to see if a login appears ...")
+                elif time.time() - open_since >= 60:
+                    ready = "open"
+                    break
+        else:
+            open_since = None
+        time.sleep(4)
+    return ready
+
+
 def convert_to_keenetic(adapter, out_dir, base_path, env_path, router_pass,
                         cfg, log):
     """cfg: dict(ssid, wifi_pass, hostname, mode, channel, admin_pass,
@@ -148,22 +184,19 @@ def convert_to_keenetic(adapter, out_dir, base_path, env_path, router_pass,
     log.step("waiting for KeeneticOS to boot (telnet 23) ...")
     net.set_static(adapter, breed.PC_IP)
     net.pin_host_route(adapter, breed.BREED_IP)
-    up = False
-    for _ in range(60):
-        if net.port_open(breed.BREED_IP, 23, breed.PC_IP, 3):
-            up = True; break
-        time.sleep(3)
-    if not up:
-        log.warn("telnet not up yet; the unit may still be booting. You can run "
-                 "'Configure' later once it answers.")
+    ready = _wait_cli_ready(log)
+    if ready is None:
+        log.warn("the KeeneticOS CLI never settled; the unit may still be booting. "
+                 "You can run 'Configure' once it answers.")
         return True
 
     log.step("configuring over the Keenetic CLI (no web wizard -> no Wi-Fi wipe)")
     try:
-        # A fresh unit boots with no password (""); a re-flash keeps the old one,
-        # which is usually the admin / stock password the user typed. Try them all.
+        # Re-flash keeps the old config + its admin password, so log in with the
+        # real passwords FIRST (empty last); KeeneticCli opens a fresh connection
+        # per candidate so a wrong try can't desync the next.
         cli = keenetic.KeeneticCli(breed.BREED_IP, "", breed.PC_IP, log=log,
-                                   passwords=["", cfg.get("admin_pass") or "", router_pass or ""])
+                                   passwords=[cfg.get("admin_pass") or "", router_pass or "", ""])
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
                   admin_pass=cfg.get("admin_pass"), uplink=cfg.get("uplink", "wired"),
