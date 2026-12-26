@@ -105,6 +105,18 @@ def check_env_template(path):
     return True, "ok"
 
 
+def check_openwrt(path):
+    """An OpenWrt sysupgrade image for the 3C: a uImage-headed OS-region image
+    (same shape as a KeeneticOS firmware image). Breed writes it to the firmware
+    region with the reference layout, keeping the bootloader + EEPROM."""
+    if not path or not os.path.isfile(path):
+        return False, "file not found"
+    k = keenetic_kind(path)   # the uImage/OS-region check is the same
+    if k in ("full", "firmware"):
+        return True, "OpenWrt image (uImage)"
+    return False, "not an OpenWrt image (uImage header missing)"
+
+
 def check_padavan(path):
     """A Padavan/trx image for MT7628. We accept a non-empty binary <= flash size;
     Padavan images are not fixed 16 MB. Breed validates the real layout on write."""

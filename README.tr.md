@@ -1,9 +1,15 @@
 # Xiaomi Flash Studio
 
-**Xiaomi Mi Router 4C**'yi (ve MT7628 akrabalarını) Çin stok yazılımından
-**KeeneticOS 5.2.2**, **OpenWrt / ImmortalWrt** ya da **Padavan**'a geçiren —
-istersen stoka geri döndüren — küçük bir Windows programı. Router'ı tak, ne
-istediğini seç, START'a bas. Lehim yok, seri kablo yok.
+Ucuz Xiaomi MT7628 router'larını Çin stok yazılımından başka firmware'lere
+geçiren — istersen stoka geri döndüren — küçük bir Windows programı. Router'ı tak,
+ne istediğini seç, START'a bas. Lehim yok, seri kablo yok.
+
+- **Mi Router 4C** (R4CM / KN-1310) ve 4A / R4AC akrabaları → **KeeneticOS 5.2.2**,
+  **OpenWrt / ImmortalWrt** ya da **Padavan**.
+- **Mi Router 3C** (R3L) → **OpenWrt** (resmi) ya da **Padavan** (topluluk yapısı).
+
+Üstten modeli seç — ya da sadece **Cihazı algıla**'ya bas, program kendisi ayarlar —
+ve sadece o modele uygun imajları sunar.
 
 **Diller:** [English](README.md) · [Русский](README.ru.md) · Türkçe
 
@@ -47,9 +53,17 @@ bazı telefonları düşüren dolaşım yönlendirmesini kapatır, saat/NTP'yi a
 
 ## Desteklenen donanım
 
-Xiaomi **Mi Router 4C (R4CM / KN-1310)** ve diğer MediaTek **MT7628** modelleri —
-4A 100M, R4AC vb. (16 MB flash, 64 MB RAM, 2,4 GHz). Exploit ve gömülü Breed bu
-kartlar içindir. AC/gigabit modellerde kullanma — çip farklı.
+İki MediaTek **MT7628** ailesi (ikisi de 16 MB flash, 2,4 GHz). Aynı Breed
+bootloader'ı paylaşırlar ama OS imajları **birbirinin yerine geçmez** — 3C'ye 4C
+imajı (ya da tersi) cihazı tuğlaya çevirir; bu yüzden program ikisini kesin olarak
+ayrı tutar ve çapraz-flash'ı daha hiçbir şey yazmadan engeller.
+
+- **Mi Router 4C** — R4CM / KN-1310, ayrıca 4A 100M, R4AC vb.
+  Hedefler: KeeneticOS 5.2.2, OpenWrt / ImmortalWrt, Padavan.
+- **Mi Router 3C** — R3L. 3C için KeeneticOS portu **yoktur**; hedefleri OpenWrt
+  (resmi firmware) ve Padavan (topluluk yapısı).
+
+AC/gigabit modellerde kullanma — çip farklı.
 
 ## Hızlı başlangıç (hazır sürüm)
 
@@ -101,21 +115,25 @@ powershell -ExecutionPolicy Bypass -File build-exe.ps1
 
 ## Firmware
 
-Sürüm ZIP'i EXE'nin yanında üç hazır imaj getirir ve program `firmware/`
+Sürüm ZIP'i EXE'nin yanında hazır imajları getirir ve program `firmware/`
 klasöründen otomatik alır — hiçbir şey seçmen gerekmez:
 
-- **KeeneticOS 5.2.2** (topluluk KN-2212 yapısı) — asıl hedef.
-- **Padavan 3.4.3.9** (MI-4C) — alternatif özel yazılım.
-- **Stok MiWiFi 2.14.506** (Çince) — dönüştürülen routerı geri almak için.
+- **KeeneticOS 5.2.2** (topluluk KN-2212 yapısı) — 4C'nin asıl hedefi.
+- **Padavan 3.4.3.9** (MI-4C) — 4C'nin alternatif özel yazılımı.
+- **OpenWrt 24.10.5** (`xiaomi_miwifi-3c`) — 3C'nin resmi firmware'i.
+- **Padavan** (MI-3C) — 3C'nin topluluk yapısı.
+- **Stok MiWiFi 2.14.506** (Çince) — dönüştürülen bir 4C'yi geri almak için.
 
 İmajlar bu repoda tutulmuyor (üçüncü-taraf yapılar) ama **bu projenin kendi
 [`firmware-assets`](../../releases/tag/firmware-assets) release'inde yedeklenir**,
 böylece upstream bir repo dosyalarını taşısa ya da silse bile indirme çalışmaya
-devam eder. Araç önce bizim aynadan, sonra orijinal
-[xiv3r Mi-4C imaj reposundan](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
-ve [irisvn Padavan reposundan](https://github.com/irisvn/Xiaomi-Padavan) indirir,
+devam eder. Araç önce bizim aynadan, sonra orijinal kaynaklardan indirir —
+[xiv3r Mi-4C imaj reposu](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder),
+[irisvn Padavan reposu](https://github.com/irisvn/Xiaomi-Padavan),
+[OpenWrt indirmeleri](https://downloads.openwrt.org) ve
+[minax007 Mi-3C Padavan reposu](https://github.com/minax007/XIAOMI_MI-3C_Padavan) —
 hangi kaynak yanıt verirse versin SHA-256 doğrular. Kaynaktan mı çalıştırıyorsun?
-`tools\fetch-firmware.ps1` aynı üçünü indirir. İstersen herhangi bir alana kendi
+`tools\fetch-firmware.ps1` aynı seti indirir. İstersen herhangi bir alana kendi
 OpenWrt / ImmortalWrt ya da yedek imajını da verebilirsin.
 
 ## Nasıl çalışır (kısaca)
@@ -144,7 +162,8 @@ normale döner.
 ## Teşekkürler ve lisans
 
 Zor kısımları çözen insanların emeği üzerine kuruldu: **Breed** (hackpascal),
-**OpenWRTInvasion** exploit'i, **OpenWrt / ImmortalWrt** ve Mi-4C imaj yapıcısı
-**xiv3r**. Bkz. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+**OpenWRTInvasion** exploit'i, **OpenWrt / ImmortalWrt**, Mi-4C imaj yapıcısı
+**xiv3r** ve Mi-3C Padavan yapısı **minax007**. Bkz.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 **GPL-3.0** ile lisanslıdır — bkz. [LICENSE](LICENSE).

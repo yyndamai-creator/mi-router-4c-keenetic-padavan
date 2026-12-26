@@ -20,8 +20,15 @@ people wrote. Credit and licences below.
 Firmware images come from the public Mi Router 4C image repository and are only
 fetched on demand (see `tools/fetch-firmware.ps1`):
 
-- **xiv3r / Xiaomi-Router-4C-OpenWRT-Image-Builder** — the actual download host.
+- **xiv3r / Xiaomi-Router-4C-OpenWRT-Image-Builder** — download host for the 4C
+  KeeneticOS and stock images.
   <https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder>
+- **irisvn / Xiaomi-Padavan** — the 4C Padavan build (`MI-4C`), GPL.
+  <https://github.com/irisvn/Xiaomi-Padavan>
+- **OpenWrt** official downloads — the Mi Router 3C image
+  (`xiaomi_miwifi-3c`), GPL-2.0. <https://downloads.openwrt.org>
+- **minax007 / XIAOMI_MI-3C_Padavan** — the Mi Router 3C Padavan build (`MI-3C`),
+  GPL. <https://github.com/minax007/XIAOMI_MI-3C_Padavan>
 - **KeeneticOS** is a product of Keenetic Limited; the 4C image is an unofficial,
   unsigned community rebuild. Not affiliated with or endorsed by Keenetic.
 - **OpenWrt** (GPL-2.0) and **ImmortalWrt** (GPL) — upstream open-source firmware.

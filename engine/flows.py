@@ -267,6 +267,32 @@ def convert_to_padavan(adapter, out_dir, padavan_path, router_pass,
     return True
 
 
+# ---------------------------------------------------------------- to OpenWrt (3C)
+
+def convert_to_openwrt(adapter, out_dir, image_path, router_pass, log=None):
+    """Write an OpenWrt sysupgrade image through Breed (OS region only, keeping the
+    bootloader + EEPROM). Used for the Mi Router 3C, which has no KeeneticOS port.
+    The sysupgrade image is a uImage; Breed's 'reference' layout places it right."""
+    k = assets.keenetic_kind(image_path)   # uImage check doubles for OpenWrt
+    if k is None:
+        log.err("OpenWrt image invalid: uImage header missing"); return False
+    log.info(f"OpenWrt image type: {k}")
+
+    if not ensure_breed(adapter, router_pass, log):
+        return False
+
+    backup = os.path.join(out_dir, f"backup-{_stamp()}.bin")
+    if not breed.backup_full(backup, breed.PC_IP, log):
+        return False
+
+    if not breed.generic_firmware(image_path, breed.PC_IP, flash_layout="reference",
+                                  skipboot=True, skipeeprom=True, log=log):
+        return False
+    log.ok("DONE: OpenWrt written. On first boot it serves http://192.168.1.1 "
+           "(set a password there); LuCI is the web UI.")
+    return True
+
+
 # ---------------------------------------------------------------- rollback
 
 def rollback_to_stock(adapter, out_dir, backup_path, pure_stock, router_pass, log):
@@ -350,13 +376,14 @@ def verify_device(adapter, target, cfg=None, log=None):
     state = st["state"]
 
     want = {"keenetic": "keenetic", "padavan": "padavan",
+            "padavan_3c": "padavan", "openwrt_3c": "openwrt",
             "breed": "breed"}.get(target)
     # A freshly flashed unit reboots once after the first config, and Breed (the
     # bootloader) holds 192.168.1.1 for a few seconds on every boot - so a probe
     # fired right after the flash can catch Breed mid-reboot and cry wolf. If we
     # wanted an OS and got a boot-transient state, wait for it to settle. Stays
     # on the .1 subnet (fast, doesn't re-switch to the stock subnet each time).
-    if want in ("keenetic", "padavan") and state != want and \
+    if want in ("keenetic", "padavan", "openwrt") and state != want and \
             state in ("breed", "unknown", "ghost"):
         if log: log.step(f"{want} may still be booting - waiting for it to settle ...")
         net.set_static(adapter, device.LAN_PC)
@@ -413,13 +440,31 @@ def verify_device(adapter, target, cfg=None, log=None):
 
 # ---------------------------------------------------------------- model safety
 
+# Which board family each firmware target belongs to, and a human name for it.
+_TARGET_FAMILY = {"keenetic": "4c", "padavan": "4c",
+                  "openwrt_3c": "3c", "padavan_3c": "3c"}
+_TARGET_NAME = {"keenetic": "KeeneticOS", "padavan": "Padavan (4C)",
+                "openwrt_3c": "OpenWrt", "padavan_3c": "Padavan (3C)"}
+
+
+def _family_targets_text(fam):
+    """Human list of the OS targets valid for a family, e.g. 'OpenWrt, Padavan'."""
+    return ", ".join(_TARGET_NAME.get(t, t)
+                     for t in device.FAMILIES.get(fam, {}).get("targets", ()))
+
+
 def model_safety(adapter, target, log=None):
-    """Before a flash, judge whether the connected board is one we can safely flash.
+    """Before a flash, judge whether the connected board can safely take this image.
     Returns {'level': 'ok'|'warn'|'block', 'model': str, 'state': str, 'msg': str}.
-    'warn' = proceed only with an explicit confirm; 'block' = don't flash."""
+    'warn' = proceed only with an explicit confirm; 'block' = don't flash.
+
+    The key job is the FAMILY gate: an OS image for one board (4C KeeneticOS, 3C
+    OpenWrt, ...) written to another board bricks it, so a cross-family target is a
+    hard block, never a warning."""
     st = device.detect(adapter, log)
     state, model = st["state"], (st.get("model") or "")
-    # Actions that don't write firmware are always fine.
+    fam = st.get("family")
+    # Actions that don't write a firmware region are always fine.
     if target in ("backup", "configure"):
         return {"level": "ok", "model": model, "state": state, "msg": ""}
     if state == "unknown":
@@ -430,6 +475,9 @@ def model_safety(adapter, target, log=None):
         return {"level": "warn", "model": model, "state": state,
                 "msg": "The flash looks half-written (ghost). Restoring a backup is "
                        "safer than writing a new firmware."}
+
+    want_fam = _TARGET_FAMILY.get(target)   # None for rollback/breed (board-agnostic)
+
     if state == "stock":
         up = model.upper()
         if not any(k in up for k in device.KNOWN_MT7628):
@@ -438,11 +486,29 @@ def model_safety(adapter, target, log=None):
                            f"({', '.join(sorted(device.KNOWN_MT7628))}). The bundled "
                            f"Breed/images may be wrong for it - continue only if you "
                            f"are sure this is an MT7628 board."}
+        # Known board: an OS image from the WRONG family would brick it.
+        if want_fam and fam and want_fam != fam:
+            return {"level": "block", "model": model, "state": state,
+                    "msg": f"This is a {device.FAMILIES[fam]['label']} ({model}). "
+                           f"'{_TARGET_NAME.get(target, target)}' is built for another "
+                           f"model and would brick this one. For this board use: "
+                           f"{_family_targets_text(fam)}."}
+
     if state == "breed":
-        title = breed.model_title(breed.PC_IP)
-        if title and not any(k in title.upper() for k in ("4C", "R4", "SEDY", "KN-13", "KN-14")):
+        title = breed.model_title(breed.PC_IP) or model
+        fam_b = device.family_of_breed_title(title)
+        if want_fam and fam_b and want_fam != fam_b:
+            return {"level": "block", "model": title, "state": state,
+                    "msg": f"Breed reports '{title}' (a {device.FAMILIES[fam_b]['label']}). "
+                           f"'{_TARGET_NAME.get(target, target)}' is for another model "
+                           f"and would brick it. For this board use: "
+                           f"{_family_targets_text(fam_b)}."}
+        if want_fam and not fam_b:
             return {"level": "warn", "model": title, "state": state,
-                    "msg": f"Breed reports '{title}', which doesn't look like a "
-                           f"Mi Router 4C / R4AC. Make sure the image matches the board."}
-        return {"level": "ok", "model": title or model, "state": state, "msg": ""}
+                    "msg": f"Breed is up but the exact model couldn't be read from its "
+                           f"banner ('{title}'). Make SURE the {_TARGET_NAME.get(target, target)} "
+                           f"image is for THIS router - a 4C image bricks a 3C and the "
+                           f"other way round."}
+        return {"level": "ok", "model": title, "state": state, "msg": ""}
+
     return {"level": "ok", "model": model, "state": state, "msg": ""}

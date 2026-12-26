@@ -6,8 +6,57 @@ import re
 
 from . import net
 
-# MT7628-class Xiaomi boards this toolkit's Breed + images are proven on.
-KNOWN_MT7628 = {"R4CM", "R4AC", "R4A", "R4AV2", "RA50", "R4C"}
+# Board families. Each lists the stock model strings it answers to and which
+# firmware targets are valid for it. The same MT7628 Breed (assets/breed) runs on
+# every board here (hackpascal's universal breed-mt7688-reset38, GPIO#38 reset),
+# so Breed install is shared - but the OS images are NOT: a 4C image on a 3C (or
+# the other way round) bricks the unit, so a target is never offered or written
+# outside its own family. model_safety() enforces this before any write.
+FAMILIES = {
+    "4c": {
+        "label": "Mi Router 4C / 4A",
+        "models": ("R4CM", "R4AC", "R4AV2", "R4A", "RA50", "R4C"),
+        "targets": ("keenetic", "padavan"),
+    },
+    "3c": {
+        # Mi Router 3C reports hardware "R3L". NOT the Mi Router 3 (R3/R3D, MT7620)
+        # or 3 Pro (R3P) - those are different silicon and must never match here.
+        "label": "Mi Router 3C",
+        "models": ("R3L",),
+        "targets": ("openwrt_3c", "padavan_3c"),
+    },
+}
+
+# Union of every family's models - "is this an MT7628 board we know at all?"
+KNOWN_MT7628 = {m for f in FAMILIES.values() for m in f["models"]}
+
+
+def family_of(model):
+    """Map a stock init_info model string to a family key ('4c'/'3c'), or None.
+    Longer, more specific codes are tested first so 'R4C' never shadows 'R4CM'
+    and 'R3L' is matched exactly (a bare 'R3' must not catch the 3C)."""
+    up = (model or "").upper()
+    best = None
+    for fam, spec in FAMILIES.items():
+        for m in spec["models"]:
+            if m in up and (best is None or len(m) > best[1]):
+                best = (fam, len(m))
+    return best[0] if best else None
+
+
+def family_of_breed_title(title):
+    """Guess the family from Breed's board banner (used when the unit is already
+    in Breed, so there is no stock init_info to read). Returns '4c'/'3c'/None."""
+    t = (title or "").upper()
+    if "3C" in t or "R3L" in t:
+        return "3c"
+    if any(k in t for k in ("4C", "R4", "4A", "SEDY", "KN-13", "KN-14")):
+        return "4c"
+    return None
+
+
+def targets_for_family(fam):
+    return list(FAMILIES.get(fam, {}).get("targets", ()))
 
 STOCK_IP = "192.168.31.1"
 STOCK_PC = "192.168.31.2"
@@ -48,6 +97,10 @@ def _probe_lan(src_ip):
         tl = (title.group(1).lower() if title else "")
         if any(k in tl for k in ("padavan", "asus", "rt-n56", "rt-n", "wive")):
             return "padavan", (title.group(1).strip() if title else "")
+        # OpenWrt (Mi 3C): fresh boot serves LuCI at .1 (title 'LuCI'/'OpenWrt',
+        # or the body links to /cgi-bin/luci). telnet 23 is closed, ssh 22 is open.
+        if any(k in tl for k in ("openwrt", "luci")) or "/cgi-bin/luci" in r.text.lower():
+            return "openwrt", (title.group(1).strip() if title else "OpenWrt")
     except Exception:
         pass
     # KeeneticOS? web may be blocked, but RCI or telnet reveals it.
@@ -80,6 +133,10 @@ def _probe_lan(src_ip):
                 return "padavan", "telnet-login"
         except Exception:
             return "ghost", "telnet-no-banner"
+    # OpenWrt answers ssh (dropbear) on 22 and runs no telnet - if 22 is open and
+    # nothing above matched, it's an OpenWrt that didn't show its web title yet.
+    if net.port_open(LAN_IP, 22, src_ip, 3):
+        return "openwrt", "ssh-22"
     return None, ""
 
 
@@ -87,7 +144,7 @@ def detect(adapter, log=None):
     """Full detection. Reconfigures the PC's wired IP as it goes.
     Returns dict{state, ip, src_ip, model, supported, detail}."""
     out = {"state": "unknown", "ip": "", "src_ip": "", "model": "",
-           "supported": False, "detail": ""}
+           "supported": False, "detail": "", "family": None}
 
     if log: log.step("probing for a stock Xiaomi (192.168.31.1) ...")
     net.set_static(adapter, STOCK_PC)
@@ -99,6 +156,7 @@ def detect(adapter, log=None):
         model = (st["model"] or "").upper()
         out.update(state="stock", ip=STOCK_IP, src_ip=STOCK_PC, model=st["model"],
                    supported=any(k in model for k in KNOWN_MT7628),
+                   family=family_of(model),
                    detail=f"rom {st['rom']} inited={st['inited']} bound={st['bound']}")
         if log: log.ok(f"STOCK Xiaomi: model={st['model']} rom={st['rom']}")
         return out
@@ -117,8 +175,9 @@ def detect(adapter, log=None):
             break
         _t.sleep(2)
     if kind:
+        fam = family_of_breed_title(detail) if kind == "breed" else None
         out.update(state=kind, ip=LAN_IP, src_ip=LAN_PC, model=detail,
-                   supported=True, detail=f"mac {mac}; {detail}")
+                   supported=True, family=fam, detail=f"mac {mac}; {detail}")
         if log: log.ok(f"{kind.upper()} detected ({detail}); device MAC {mac}")
         return out
 

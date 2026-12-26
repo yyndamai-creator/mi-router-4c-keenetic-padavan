@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-# Xiaomi Flash Studio - GUI wizard (EN/RU/TR) to convert Xiaomi MT7628 routers
-# (4C / 4A-100M / R4AC) between stock, KeeneticOS 5.2.2 and Padavan.
+# Xiaomi Flash Studio - GUI wizard (EN/RU/TR) to convert Xiaomi MT7628 routers:
+# the 4C / 4A (R4CM / R4AC) between stock, KeeneticOS 5.2.2 and Padavan, and the
+# 3C (R3L) between stock, OpenWrt and Padavan. The board family is detected (and
+# picked in the UI); a target is never offered or written outside its own family.
 # Modern flat UI built on tk primitives (full colour control) + a few ttk widgets.
 
 import os
@@ -18,7 +20,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.13"
+VERSION = "1.3.0"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -35,7 +37,18 @@ FONT = "Segoe UI"
 
 STATE_COLORS = {
     "stock": "#9a6a00", "breed": "#59a7ff", "keenetic": C_ACCENT,
-    "padavan": "#7a4fd0", "ghost": C_DANGER, "unknown": C_MUT,
+    "padavan": "#7a4fd0", "openwrt": "#c85a2a", "ghost": C_DANGER, "unknown": C_MUT,
+}
+
+# Which flow targets (and their radio labels) belong to each board family. The
+# 4C and 3C take completely different images, so only the picked board's targets
+# are ever shown; model_safety enforces the same split before any write.
+FAMILY_TARGETS = {
+    "4c": [("keenetic", "t_keenetic"), ("padavan", "t_padavan"),
+           ("rollback", "t_rollback"), ("configure", "t_configure"),
+           ("backup", "t_backup"), ("breed", "t_breed")],
+    "3c": [("openwrt_3c", "t_openwrt_3c"), ("padavan_3c", "t_padavan_3c"),
+           ("rollback", "t_rollback"), ("backup", "t_backup"), ("breed", "t_breed")],
 }
 
 def _ellip(s, n):
@@ -78,6 +91,7 @@ class App:
         self.log = Logger(LOG_DIR)
         self.log.set_sink(lambda lvl, txt: self.q.put((lvl, txt)))
         self._build()
+        self._apply_family("4c")   # build the 4C target radios + show its fw rows
         self.root.after(120, self._drain)
         self.retranslate()
         # when a flow needs Breed entered by hand, show the illustrated modal
@@ -119,6 +133,7 @@ class App:
         self.tx.append((title, key))
         body = tk.Frame(card, bg=C_CARD)
         body.pack(fill="x", padx=14, pady=(0, 12))
+        body.wrap = wrap     # the outer frame, so a card can be hidden/shown whole
         return body
 
     def _btn(self, parent, key, cmd, kind="secondary", width=None):
@@ -296,31 +311,45 @@ class App:
 
         # --- target card
         c = self._card(top, "sec_target")
-        self.target = tk.StringVar(value="keenetic")
-        grid = tk.Frame(c, bg=C_CARD); grid.pack(fill="x")
-        opts = [("keenetic", "t_keenetic"), ("padavan", "t_padavan"),
-                ("rollback", "t_rollback"), ("configure", "t_configure"),
-                ("backup", "t_backup"), ("breed", "t_breed")]
-        for i, (val, key) in enumerate(opts):
-            rb = tk.Radiobutton(grid, value=val, variable=self.target, bg=C_CARD,
+        # Device family first: the 4C and 3C take completely different images, so
+        # the user picks the board (Detect sets it too) and only its own targets
+        # show. The two buttons act like a segmented control.
+        self.family = tk.StringVar(value="4c")
+        famrow = tk.Frame(c, bg=C_CARD); famrow.pack(fill="x", pady=(0, 6))
+        self.lbl_family = self._lbl(famrow, "sec_family"); self.lbl_family.pack(side="left", padx=(0, 10))
+        self._fam_rbs = []
+        for val, key in [("4c", "fam_4c"), ("3c", "fam_3c")]:
+            rb = tk.Radiobutton(famrow, value=val, variable=self.family, bg=C_CARD,
                                 fg=C_INK, activebackground=C_CARD, selectcolor=C_CARD,
-                                font=(FONT, 10), anchor="w", highlightthickness=0, bd=0)
-            rb.grid(row=i // 2, column=i % 2, sticky="w", padx=4, pady=3)
-            self.tx.append((rb, key))
+                                indicatoron=False, width=18, bd=1, relief="ridge",
+                                font=(FONT, 10, "bold"), padx=8, pady=5, cursor="hand2",
+                                command=self._apply_family)
+            rb.pack(side="left", padx=(0, 6)); self.tx.append((rb, key))
+            self._fam_rbs.append(rb)
+        self.target = tk.StringVar(value="keenetic")
+        self._target_grid = tk.Frame(c, bg=C_CARD); self._target_grid.pack(fill="x")
+        self._target_rbs = []   # rebuilt per family by _apply_family()
 
-        # --- firmware card
+        # --- firmware card. The 4C rows and the 3C rows live in two frames; only
+        #     the picked family's frame is shown (_apply_family). The backup row is
+        #     shared (any 16 MB dump restores on either board).
         c = self._card(top, "sec_fw")
-        self.p_base = self._filerow(c, "fw_base", assets.check_keenetic_base)
-        self.p_env = self._filerow(c, "fw_env", assets.check_env_template)
-        self.p_pad = self._filerow(c, "fw_pad", assets.check_padavan)
+        self.fw_4c = tk.Frame(c, bg=C_CARD); self.fw_4c.pack(fill="x")
+        self.p_base = self._filerow(self.fw_4c, "fw_base", assets.check_keenetic_base)
+        self.p_env = self._filerow(self.fw_4c, "fw_env", assets.check_env_template)
+        self.p_pad = self._filerow(self.fw_4c, "fw_pad", assets.check_padavan)
+        self.fw_3c = tk.Frame(c, bg=C_CARD)   # packed/forgotten by _apply_family
+        self.p_ow3c = self._filerow(self.fw_3c, "fw_ow3c", assets.check_openwrt)
+        self.p_pad3c = self._filerow(self.fw_3c, "fw_pad3c", assets.check_padavan)
         self.p_backup = self._filerow(c, "fw_backup", assets.check_full_image)
         fwbar = tk.Frame(c, bg=C_CARD); fwbar.pack(fill="x", pady=(6, 0))
         self.lbl_fw = self._lbl(fwbar, text="", fg=C_MUT, font=(FONT, 9))
         self.lbl_fw.pack(side="left")
         self._btn(fwbar, "fw_get", self._get_firmware, kind="ghost").pack(side="right")
 
-        # --- settings card
-        c = self._card(top, "sec_cfg")
+        # --- settings card (KeeneticOS config only; hidden for the 3C, which is
+        #     set up in OpenWrt/Padavan's own web UI)
+        c = self.card_cfg = self._card(top, "sec_cfg")
         g = tk.Frame(c, bg=C_CARD); g.pack(fill="x")
         self.v_ssid = self._entry(g, 0, 0, "f_ssid", "MyWiFi")
         self.v_wifi = self._entry(g, 0, 2, "f_wifi", "", secret=True)
@@ -390,6 +419,7 @@ class App:
             status.config(text=_ellip(full, 24), fg=(C_ACCENT if ok else C_DANGER))
         self._btn(row, "browse", pick).pack(side="left")
         var.trace_add("write", check)
+        var.row = row        # so a firmware row can be shown/hidden per family
         return var
 
     def _entry(self, g, r, col, key, default="", width=22, secret=False):
@@ -519,6 +549,52 @@ class App:
             self.lbl_state.config(text=f"{self.t('state')}: {self.t('not_detected')}")
             self.chip.config(text="", bg=C_MUT)
 
+    def _apply_family(self, fam=None):
+        """Show only the chosen board family's targets + firmware rows. Called by
+        the 4C/3C buttons and by Detect (which passes the detected family). The 4C
+        and 3C take different images, so this is what keeps a 3C from ever being
+        offered a 4C image in the first place (model_safety is the second guard)."""
+        fam = fam if fam in FAMILY_TARGETS else self.family.get()
+        if fam not in FAMILY_TARGETS:
+            fam = "4c"
+        self.family.set(fam)
+        # rebuild the target radios for this family
+        for rb in self._target_rbs:
+            try:
+                rb.destroy()
+            except Exception:
+                pass
+        self.tx = [(w, k) for (w, k) in self.tx if w not in self._target_rbs]
+        self._target_rbs = []
+        opts = FAMILY_TARGETS[fam]
+        if self.target.get() not in [v for v, _ in opts]:
+            self.target.set(opts[0][0])
+        for i, (val, key) in enumerate(opts):
+            rb = tk.Radiobutton(self._target_grid, value=val, variable=self.target,
+                                bg=C_CARD, fg=C_INK, activebackground=C_CARD,
+                                selectcolor=C_CARD, font=(FONT, 10), anchor="w",
+                                highlightthickness=0, bd=0)
+            rb.grid(row=i // 2, column=i % 2, sticky="w", padx=4, pady=3)
+            self.tx.append((rb, key)); self._target_rbs.append(rb)
+        # firmware rows + the KeeneticOS-only settings card (deterministic re-pack)
+        if fam == "3c":
+            self.fw_4c.pack_forget(); self.card_cfg.wrap.pack_forget()
+            self.fw_3c.pack(fill="x", before=self.p_backup.row)
+        else:
+            self.fw_3c.pack_forget()
+            self.fw_4c.pack_forget(); self.fw_4c.pack(fill="x", before=self.p_backup.row)
+            self.card_cfg.wrap.pack_forget()
+            self.card_cfg.wrap.pack(fill="x", padx=16, pady=(0, 10))
+        # segmented-control look: highlight the active board button
+        for rb in self._fam_rbs:
+            on = rb.cget("value") == fam
+            rb.config(relief=("sunken" if on else "ridge"),
+                      bg=(C_ACCENT if on else C_CARD),
+                      fg=("#ffffff" if on else C_INK),
+                      selectcolor=(C_ACCENT if on else C_CARD),
+                      activebackground=(C_ACCENT if on else C_CARD))
+        self.retranslate()
+
     # ---------------------------------------------------------------- helpers
     def _refresh_adapters(self):
         items = net.list_wired_adapters()
@@ -539,6 +615,7 @@ class App:
         so a bundled release needs zero browsing."""
         found = fw.discover()
         slot_to_var = {"keenetic": self.p_base, "padavan": self.p_pad,
+                       "openwrt_3c": self.p_ow3c, "padavan_3c": self.p_pad3c,
                        "backup": self.p_backup}
         n = 0
         for slot, var in slot_to_var.items():
@@ -556,8 +633,12 @@ class App:
             return
         dest = fw.firmware_dir()
 
+        # download only the picked board's images (+ the shared backup)
+        slots = (("openwrt_3c", "padavan_3c", "backup") if self.family.get() == "3c"
+                 else ("keenetic", "padavan", "backup"))
+
         def work():
-            for slot in ("keenetic", "padavan", "backup"):
+            for slot in slots:
                 try:
                     fw.download(slot, dest,
                                 progress=lambda d, t: None, log=self.log)
@@ -642,7 +723,16 @@ class App:
     def _detect_worker(self, ad):
         st = dev.detect(ad, self.log)
         self.state = st
-        self.root.after(0, lambda: self._show_state(st))
+        fam = st.get("family")
+
+        def done():
+            # Detect knows the board -> switch the GUI to its family so only the
+            # right images are offered (a 3C never sees the 4C's KeeneticOS).
+            if fam and fam != self.family.get():
+                self._apply_family(fam)
+                self.log.info(f"device family set to {dev.FAMILIES[fam]['label']}")
+            self._show_state(st)
+        self.root.after(0, done)
 
     def _collect_cfg(self):
         return {"ssid": self.v_ssid.get().strip(), "wifi_pass": self.v_wifi.get().strip(),
@@ -670,6 +760,14 @@ class App:
             ok, why = assets.check_padavan(self.p_pad.get().strip())
             if not ok:
                 messagebox.showerror(APP, self.t("err_pad") + why); return
+        if tgt == "openwrt_3c":
+            ok, why = assets.check_openwrt(self.p_ow3c.get().strip())
+            if not ok:
+                messagebox.showerror(APP, self.t("err_ow3c") + why); return
+        if tgt == "padavan_3c":
+            ok, why = assets.check_padavan(self.p_pad3c.get().strip())
+            if not ok:
+                messagebox.showerror(APP, self.t("err_pad3c") + why); return
         if tgt == "rollback":
             ok, why = assets.check_full_image(self.p_backup.get().strip())
             if not ok:
@@ -868,7 +966,8 @@ class App:
         """Run the model safety check before a destructive flash. Returns True to
         proceed. Blocks (False) on an unknown/absent board; warns-and-asks on a
         model we're not sure about."""
-        if tgt not in ("keenetic", "padavan", "rollback", "breed"):
+        if tgt not in ("keenetic", "padavan", "openwrt_3c", "padavan_3c",
+                       "rollback", "breed"):
             return True
         v = flows.model_safety(ad, tgt, self.log)
         if v["level"] == "block":
@@ -890,6 +989,10 @@ class App:
                                                self.p_env.get().strip() or None, rpass, cfg, self.log)
             elif tgt == "padavan":
                 ok = flows.convert_to_padavan(ad, OUT_DIR, self.p_pad.get().strip(), rpass, log=self.log)
+            elif tgt == "openwrt_3c":
+                ok = flows.convert_to_openwrt(ad, OUT_DIR, self.p_ow3c.get().strip(), rpass, log=self.log)
+            elif tgt == "padavan_3c":
+                ok = flows.convert_to_padavan(ad, OUT_DIR, self.p_pad3c.get().strip(), rpass, log=self.log)
             elif tgt == "rollback":
                 ok = flows.rollback_to_stock(ad, OUT_DIR, self.p_backup.get().strip(),
                                              self.v_pure.get(), rpass, self.log)
@@ -902,7 +1005,8 @@ class App:
             elif tgt == "breed":
                 ok = flows.install_breed_on_stock(ad, rpass, self.log)
             # post-flash verification screen for the flows that change firmware/config
-            if ok and tgt in ("keenetic", "padavan", "rollback", "configure"):
+            if ok and tgt in ("keenetic", "padavan", "openwrt_3c", "padavan_3c",
+                              "rollback", "configure"):
                 res = flows.verify_device(ad, tgt, cfg, self.log)
                 self.root.after(0, lambda: self._verify_dialog(res))
         except Exception as e:

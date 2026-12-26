@@ -1,9 +1,15 @@
 # Xiaomi Flash Studio
 
-A small Windows app that flashes the **Xiaomi Mi Router 4C** (and its MT7628
-siblings) from the Chinese stock firmware to **KeeneticOS 5.2.2**, **OpenWrt /
-ImmortalWrt** or **Padavan** — and back to stock when you want. Plug the router
-in, pick what you want, press START. No soldering, no serial cable.
+A small Windows app that flashes cheap Xiaomi MT7628 routers off their Chinese
+stock firmware — and back to stock when you want. Plug the router in, pick what
+you want, press START. No soldering, no serial cable.
+
+- **Mi Router 4C** (R4CM / KN-1310) and its 4A / R4AC siblings → **KeeneticOS
+  5.2.2**, **OpenWrt / ImmortalWrt** or **Padavan**.
+- **Mi Router 3C** (R3L) → **OpenWrt** (official) or **Padavan** (community build).
+
+Pick the board at the top — or just hit **Detect** and the app sets it for you —
+and it only ever offers the images that are right for that model.
 
 **Languages:** English · [Русский](README.ru.md) · [Türkçe](README.tr.md)
 
@@ -49,10 +55,17 @@ the clock/NTP.
 
 ## Supported hardware
 
-Xiaomi **Mi Router 4C (R4CM / KN-1310)** and the other MediaTek **MT7628**
-models — 4A 100M, R4AC and friends (16 MB flash, 64 MB RAM, 2.4 GHz). The
-exploit and the bundled Breed are for these boards. Don't point it at an
-AC/gigabit model — different chip.
+Two MediaTek **MT7628** families (both 16 MB flash, 2.4 GHz). They share the same
+Breed bootloader, but their OS images are **not** interchangeable — a 4C image on
+a 3C (or the other way round) bricks the board, so the app keeps them strictly
+apart and blocks a cross-flash before it writes anything.
+
+- **Mi Router 4C** — R4CM / KN-1310, plus 4A 100M, R4AC and friends.
+  Targets: KeeneticOS 5.2.2, OpenWrt / ImmortalWrt, Padavan.
+- **Mi Router 3C** — R3L. There is **no** KeeneticOS port for the 3C, so its
+  targets are OpenWrt (the official firmware) and Padavan (a community build).
+
+Don't point it at an AC/gigabit model — different chip.
 
 ## Quick start (ready-made build)
 
@@ -103,23 +116,27 @@ powershell -ExecutionPolicy Bypass -File build-exe.ps1
 
 ## Firmware
 
-The release ZIP ships three ready images next to the EXE, and the app picks them
-up automatically from the `firmware/` folder — you shouldn't have to browse for
+The release ZIP ships the ready images next to the EXE, and the app picks them up
+automatically from the `firmware/` folder — you shouldn't have to browse for
 anything:
 
-- **KeeneticOS 5.2.2** (community KN-2212 build) — the main target.
-- **Padavan 3.4.3.9** (MI-4C) — the alternative custom firmware.
-- **Stock MiWiFi 2.14.506** (Chinese) — to roll a converted router back.
+- **KeeneticOS 5.2.2** (community KN-2212 build) — the 4C's main target.
+- **Padavan 3.4.3.9** (MI-4C) — the 4C's alternative custom firmware.
+- **OpenWrt 24.10.5** (`xiaomi_miwifi-3c`) — the 3C's official firmware.
+- **Padavan** (MI-3C) — the 3C's community build.
+- **Stock MiWiFi 2.14.506** (Chinese) — to roll a converted 4C back.
 
 The images aren't committed to this repo (they're third-party builds), but they
 **are mirrored on this project's own [`firmware-assets`](../../releases/tag/firmware-assets)
 release**, so the download keeps working even if an upstream repo moves or removes
 its files. The tool pulls from our mirror first and falls back to the original
-[xiv3r Mi-4C image repo](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
-and [irisvn Padavan repo](https://github.com/irisvn/Xiaomi-Padavan), checking the
-SHA-256 whichever source answers. Running from source? `tools\fetch-firmware.ps1`
-downloads the same three. You can still point any field at your own OpenWrt /
-ImmortalWrt or backup image instead.
+sources — the [xiv3r Mi-4C image repo](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder),
+[irisvn Padavan repo](https://github.com/irisvn/Xiaomi-Padavan),
+[OpenWrt downloads](https://downloads.openwrt.org) and the
+[minax007 Mi-3C Padavan repo](https://github.com/minax007/XIAOMI_MI-3C_Padavan) —
+checking the SHA-256 whichever source answers. Running from source?
+`tools\fetch-firmware.ps1` downloads the same set. You can still point any field at
+your own OpenWrt / ImmortalWrt or backup image instead.
 
 ## How it works (short version)
 
@@ -147,13 +164,14 @@ tool puts your network back to normal when you press Finish.
 ## Credits & licence
 
 Built on the work of the people who figured the hard parts out: **Breed** by
-hackpascal, the **OpenWRTInvasion** exploit, **OpenWrt / ImmortalWrt**, and the
-**xiv3r** Mi-4C image builder. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+hackpascal, the **OpenWRTInvasion** exploit, **OpenWrt / ImmortalWrt**, the
+**xiv3r** Mi-4C image builder, and the **minax007** Mi-3C Padavan build. See
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Licensed under **GPL-3.0** — see [LICENSE](LICENSE).
 
 ---
 
-<sub>Keywords: Xiaomi Mi Router 4C firmware flash tool, R4CM KN-1310, MT7628,
-KeeneticOS 5.2.2, OpenWrt, ImmortalWrt, Padavan, Breed bootloader, convert stock
-to Keenetic, Windows GUI, no soldering.</sub>
+<sub>Keywords: Xiaomi Mi Router 4C / 3C firmware flash tool, R4CM KN-1310, R3L,
+MT7628, KeeneticOS 5.2.2, OpenWrt, ImmortalWrt, Padavan, Breed bootloader, convert
+stock to Keenetic / OpenWrt, Mi Router 3C OpenWrt, Windows GUI, no soldering.</sub>

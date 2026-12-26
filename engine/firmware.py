@@ -37,6 +37,24 @@ CATALOG = {
         "Padavan 3.4.3.9 (MI-4C)",
         [_OURS % "MI-4C_3.4.3.9-099.trx",
          _GH % ("irisvn/Xiaomi-Padavan", "v3.4.3.9", "MI-4C_3.4.3.9-099.trx")]),
+    # --- Mi Router 3C (R3L) images. Different board from the 4C: these are only
+    #     ever written to a 3C (model_safety blocks a cross-flash). Both are GPL
+    #     (OpenWrt official; Padavan from the community MI-3C build), so we mirror
+    #     them on our own release and keep upstream as the backup source.
+    "openwrt_3c": (
+        "openwrt-24.10.5-ramips-mt76x8-xiaomi_miwifi-3c-squashfs-sysupgrade.bin",
+        "3f302b4ad58c558b352eee9f6d936604f3c92de761e2e6d741fdc9be10cfcee4",
+        "OpenWrt 24.10.5 (Mi 3C)",
+        [_OURS % "openwrt-24.10.5-ramips-mt76x8-xiaomi_miwifi-3c-squashfs-sysupgrade.bin",
+         "https://downloads.openwrt.org/releases/24.10.5/targets/ramips/mt76x8/"
+         "openwrt-24.10.5-ramips-mt76x8-xiaomi_miwifi-3c-squashfs-sysupgrade.bin"]),
+    "padavan_3c": (
+        "MI-3C_20220514_23387b2.trx",
+        "f2d026780c0e1260afb9c5366045ffc65ad26e88bb9ec190b8929fe8b53bc7be",
+        "Padavan (Mi 3C)",
+        [_OURS % "MI-3C_20220514_23387b2.trx",
+         _GH % ("minax007/XIAOMI_MI-3C_Padavan",
+                "23387b2", "MI-3C_20220514_23387b2.trx")]),
     "backup": (
         "MiWiFi_4C_2.14.506_Breed_0x50000.bin",
         "2167a35db884c28ef59aac47042bd300f74564acc7f690698f84d2fd0edc5ff0",
@@ -112,21 +130,30 @@ def discover():
                 return p
         return None
 
+    def take(slot, p):
+        """Claim a file for a slot and drop it from the pool, so a later, looser
+        fallback (e.g. the 4C '.trx' catch-all) can't grab a file already matched
+        to a 3C slot - that cross-up is exactly what bricks a board."""
+        if p:
+            found[slot] = p
+            try:
+                files.remove(p)
+            except ValueError:
+                pass
+
     # Match the shipped catalogue filenames first; keyword fallbacks are
-    # slot-specific so the three OS-region images never get mixed up.
-    p = exact("keenetic") or by_name("keenetic", "5.02.c", "kn2212")
-    if p:
-        found["keenetic"] = p
-    p = exact("padavan") or by_name("padavan", "mi-4c", ".trx")
-    if p:
-        found["padavan"] = p
+    # slot-specific so the OS-region images never get mixed up. The 3C images are
+    # claimed BEFORE the 4C Padavan's generic '.trx' fallback runs.
+    take("keenetic", exact("keenetic") or by_name("keenetic", "5.02.c", "kn2212"))
+    take("openwrt_3c", exact("openwrt_3c") or by_name("miwifi-3c", "mt76x8-xiaomi"))
+    take("padavan_3c", exact("padavan_3c") or by_name("mi-3c"))
+    take("padavan", exact("padavan") or by_name("mi-4c", "padavan", ".trx"))
     p = exact("backup") or by_name("miwifi", "stock", "dump", "2.14", "3.0.")
     if not p:
         for f in files:                       # a user's own 16 MB backup
             if os.path.getsize(f) == 16 * 1024 * 1024:
                 p = f; break
-    if p:
-        found["backup"] = p
+    take("backup", p)
     return found
 
 
