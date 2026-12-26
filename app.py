@@ -18,7 +18,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -180,22 +180,32 @@ class App:
         body = tk.Frame(self.root, bg=C_CANVAS)
         body.pack(fill="both", expand=True)
 
-        # --- action bar pinned to the very bottom (START / info / help ALWAYS visible)
+        # --- action bar pinned to the very bottom. Buttons WRAP onto more rows
+        #     when the window is too narrow for the current language (Russian
+        #     labels are long) so no button is ever clipped off the right edge.
         bar = tk.Frame(body, bg=C_CARD, highlightbackground=C_BORDER, highlightthickness=1)
         bar.pack(side="bottom", fill="x")
         barin = tk.Frame(bar, bg=C_CARD); barin.pack(fill="x", padx=16, pady=10)
+        barin.pack_propagate(False)      # we drive its height from the reflow
+        self._barin = barin
+        self._bar_items = []             # left group, wraps across rows
+        self._bar_right = []             # right group (progress), stays on row 0
+
         self.btn_start = self._btn(barin, "start", self._on_start, kind="accent", width=13)
-        self.btn_start.pack(side="left")
-        self._btn(barin, "batch", self._batch, kind="ghost").pack(side="left", padx=6)
-        self._btn(barin, "backups", self._backups, kind="ghost").pack(side="left")
-        self._btn(barin, "verify", self._on_verify, kind="ghost").pack(side="left", padx=6)
-        self._btn(barin, "finish", self._on_finish).pack(side="left")
-        self._btn(barin, "open_out", lambda: os.startfile(OUT_DIR)).pack(side="left", padx=6)
-        self._btn(barin, "info", self._guide, kind="ghost").pack(side="left")
-        self._btn(barin, "help", self._help, kind="ghost").pack(side="left", padx=6)
+        self._bar_items.append(self.btn_start)
+        self._bar_items.append(self._btn(barin, "batch", self._batch, kind="ghost"))
+        self._bar_items.append(self._btn(barin, "backups", self._backups, kind="ghost"))
+        self._bar_items.append(self._btn(barin, "verify", self._on_verify, kind="ghost"))
+        self._bar_items.append(self._btn(barin, "finish", self._on_finish))
+        self._bar_items.append(self._btn(barin, "open_out", lambda: os.startfile(OUT_DIR)))
+        self._bar_items.append(self._btn(barin, "info", self._guide, kind="ghost"))
+        self._bar_items.append(self._btn(barin, "help", self._help, kind="ghost"))
         self.prog = ttk.Progressbar(barin, mode="indeterminate", length=120,
                                     style="Flat.Horizontal.TProgressbar")
-        self.prog.pack(side="right", pady=4)
+        self._bar_right.append(self.prog)
+        barin.config(height=self.btn_start.winfo_reqheight())
+        barin.bind("<Configure>", lambda e: self._reflow_bar(e.width))
+        self.root.after_idle(self._reflow_bar)
 
         # --- log pinned just above the action bar (fixed, modest height)
         logwrap = tk.Frame(body, bg=C_CANVAS)
@@ -350,12 +360,49 @@ class App:
         self.lang = i18n.LANGS[self.cmb_lang.current()]
         self.retranslate()
 
+    def _reflow_bar(self, width=None):
+        # Lay the action-bar buttons left-to-right, wrapping to a new row when
+        # the next button wouldn't fit. The right group (progress) sits on row 0.
+        bar = getattr(self, "_barin", None)
+        if bar is None:
+            return
+        if width is None:
+            width = bar.winfo_width()
+        if width <= 1:
+            return
+        hgap, vgap = 6, 6
+        btnh = self._bar_items[0].winfo_reqheight() if self._bar_items else 24
+        right_w = sum(w.winfo_reqwidth() for w in self._bar_right)
+        if self._bar_right:
+            right_w += hgap
+        x = y = rowh = 0
+        row = 0
+        for w in self._bar_items:
+            ww, wh = w.winfo_reqwidth(), w.winfo_reqheight()
+            avail = width - (right_w if row == 0 else 0)
+            if x > 0 and x + ww > avail:        # doesn't fit -> next row
+                x = 0; y += rowh + vgap; rowh = 0; row += 1
+            w.place(x=x, y=y)
+            x += ww + hgap
+            rowh = max(rowh, wh)
+        total = y + rowh
+        # right-aligned group on row 0, vertically centred against a button row
+        rx = width
+        for w in reversed(self._bar_right):
+            ww, wh = w.winfo_reqwidth(), w.winfo_reqheight()
+            rx -= ww
+            w.place(x=max(0, rx), y=max(0, (btnh - wh) // 2))
+            rx -= hgap
+        bar.config(height=max(total, btnh))
+
     def retranslate(self):
         for w, key in self.tx:
             try:
                 w.config(text=self.t(key))
             except Exception:
                 pass
+        # labels changed width -> re-wrap the action bar for the new language
+        self.root.after_idle(self._reflow_bar)
         # state label refresh
         if self.state:
             self._show_state(self.state)
