@@ -70,17 +70,34 @@ class RootTelnet:
     # ----- file transfer over the staged busybox nc -------------------------
 
     def push_file(self, local_path, remote_path, port=9204, verify=True):
-        """Send a local file to the router via a one-shot busybox nc listener."""
+        """Send a local file to the router via a one-shot busybox nc listener.
+
+        The listener has to run in the background with its stdin nailed to
+        /dev/null, not just left on the telnet terminal: busybox nc only lets
+        go of the shell once BOTH the socket and stdin have seen EOF, and the
+        telnet terminal never sends one. Left foregrounded, nc never returns
+        the prompt - the next command we type (the md5sum check) is swallowed
+        by the still-running nc instead of reaching a shell, and comes back
+        as nothing (the classic "remote=None" symptom)."""
         data = open(local_path, "rb").read()
-        self.run(f"rm -f {remote_path}; /tmp/busybox nc -l -p {port} > {remote_path}", 1.5)
+        marker = f"PUSHDONE{port}"
+        self.run(
+            f"rm -f {remote_path}; "
+            f"(/tmp/busybox nc -l -p {port} >{remote_path} </dev/null; echo {marker}) &",
+            1.0,
+        )
         time.sleep(1.0)
         c = net.tcp_connect(self.host, port, self.src, 20)
         c.sendall(data)
         c.shutdown(socket.SHUT_WR)
-        time.sleep(2.0)
         c.close()
-        time.sleep(1.0)
-        self._read(1.5)  # drain; nc returns to prompt
+        # wait for the background job's own "done" echo instead of guessing a
+        # sleep - a bigger image just needs a few more read cycles, not a
+        # bigger fixed nap.
+        out = self._read(1.0)
+        deadline = time.time() + max(15, len(data) / 200000)
+        while marker not in out and time.time() < deadline:
+            out += self._read(1.0)
         if verify:
             import hashlib
             local_md5 = hashlib.md5(data).hexdigest()

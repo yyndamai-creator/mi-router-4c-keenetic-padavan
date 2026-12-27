@@ -27,16 +27,7 @@ $items = @(
   @{ name = "MiWiFi_4C_2.14.506_Breed_0x50000.bin";
      urls = @("$ours/MiWiFi_4C_2.14.506_Breed_0x50000.bin",
               "https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder/releases/download/r4cm-breed-0x50000/MiWiFi_4C_2.14.506_Breed_0x50000.bin");
-     sha  = "2167a35db884c28ef59aac47042bd300f74564acc7f690698f84d2fd0edc5ff0" },
-  # --- Mi Router 3C (R3L) images ---
-  @{ name = "openwrt-24.10.5-ramips-mt76x8-xiaomi_miwifi-3c-squashfs-sysupgrade.bin";
-     urls = @("$ours/openwrt-24.10.5-ramips-mt76x8-xiaomi_miwifi-3c-squashfs-sysupgrade.bin",
-              "https://downloads.openwrt.org/releases/24.10.5/targets/ramips/mt76x8/openwrt-24.10.5-ramips-mt76x8-xiaomi_miwifi-3c-squashfs-sysupgrade.bin");
-     sha  = "3f302b4ad58c558b352eee9f6d936604f3c92de761e2e6d741fdc9be10cfcee4" },
-  @{ name = "MI-3C_20220514_23387b2.trx";
-     urls = @("$ours/MI-3C_20220514_23387b2.trx",
-              "https://github.com/minax007/XIAOMI_MI-3C_Padavan/releases/download/23387b2/MI-3C_20220514_23387b2.trx");
-     sha  = "f2d026780c0e1260afb9c5366045ffc65ad26e88bb9ec190b8929fe8b53bc7be" }
+     sha  = "2167a35db884c28ef59aac47042bd300f74564acc7f690698f84d2fd0edc5ff0" }
 )
 
 foreach ($it in $items) {

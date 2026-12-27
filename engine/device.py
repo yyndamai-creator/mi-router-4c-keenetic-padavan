@@ -7,23 +7,15 @@ import re
 from . import net
 
 # Board families. Each lists the stock model strings it answers to and which
-# firmware targets are valid for it. The same MT7628 Breed (assets/breed) runs on
-# every board here (hackpascal's universal breed-mt7688-reset38, GPIO#38 reset),
-# so Breed install is shared - but the OS images are NOT: a 4C image on a 3C (or
-# the other way round) bricks the unit, so a target is never offered or written
-# outside its own family. model_safety() enforces this before any write.
+# firmware targets are valid for it. Breed (assets/breed) is hackpascal's
+# universal breed-mt7688-reset38 (GPIO#38 reset). A firmware target is never
+# offered or written outside its own family; model_safety() enforces this
+# before any write, so a wrong-board image can't brick the unit.
 FAMILIES = {
     "4c": {
         "label": "Mi Router 4C / 4A",
         "models": ("R4CM", "R4AC", "R4AV2", "R4A", "RA50", "R4C"),
         "targets": ("keenetic", "padavan"),
-    },
-    "3c": {
-        # Mi Router 3C reports hardware "R3L". NOT the Mi Router 3 (R3/R3D, MT7620)
-        # or 3 Pro (R3P) - those are different silicon and must never match here.
-        "label": "Mi Router 3C",
-        "models": ("R3L",),
-        "targets": ("openwrt_3c", "padavan_3c"),
     },
 }
 
@@ -32,9 +24,8 @@ KNOWN_MT7628 = {m for f in FAMILIES.values() for m in f["models"]}
 
 
 def family_of(model):
-    """Map a stock init_info model string to a family key ('4c'/'3c'), or None.
-    Longer, more specific codes are tested first so 'R4C' never shadows 'R4CM'
-    and 'R3L' is matched exactly (a bare 'R3' must not catch the 3C)."""
+    """Map a stock init_info model string to a family key ('4c'), or None.
+    Longer, more specific codes are tested first so 'R4C' never shadows 'R4CM'."""
     up = (model or "").upper()
     best = None
     for fam, spec in FAMILIES.items():
@@ -46,10 +37,8 @@ def family_of(model):
 
 def family_of_breed_title(title):
     """Guess the family from Breed's board banner (used when the unit is already
-    in Breed, so there is no stock init_info to read). Returns '4c'/'3c'/None."""
+    in Breed, so there is no stock init_info to read). Returns '4c'/None."""
     t = (title or "").upper()
-    if "3C" in t or "R3L" in t:
-        return "3c"
     if any(k in t for k in ("4C", "R4", "4A", "SEDY", "KN-13", "KN-14")):
         return "4c"
     return None

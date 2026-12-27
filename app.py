@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-# Xiaomi Flash Studio - GUI wizard (EN/RU/TR) to convert Xiaomi MT7628 routers:
-# the 4C / 4A (R4CM / R4AC) between stock, KeeneticOS 5.2.2 and Padavan, and the
-# 3C (R3L) between stock, OpenWrt and Padavan. The board family is detected (and
-# picked in the UI); a target is never offered or written outside its own family.
+# Xiaomi Flash Studio - GUI wizard (EN/RU/TR) to convert the Xiaomi Mi Router
+# 4C / 4A (R4CM / R4AC, MT7628) between stock, KeeneticOS 5.2.2 and Padavan.
+# The model is detected and model_safety() refuses a write to a wrong board.
 # Modern flat UI built on tk primitives (full colour control) + a few ttk widgets.
 
 import os
@@ -20,7 +19,7 @@ from engine.log import Logger
 from engine import i18n
 
 APP = "Xiaomi Flash Studio"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 # ----- palette ---------------------------------------------------------------
 C_CANVAS = "#eef2f0"
@@ -40,16 +39,11 @@ STATE_COLORS = {
     "padavan": "#7a4fd0", "openwrt": "#c85a2a", "ghost": C_DANGER, "unknown": C_MUT,
 }
 
-# Which flow targets (and their radio labels) belong to each board family. The
-# 4C and 3C take completely different images, so only the picked board's targets
-# are ever shown; model_safety enforces the same split before any write.
-FAMILY_TARGETS = {
-    "4c": [("keenetic", "t_keenetic"), ("padavan", "t_padavan"),
+# The flow targets (and their radio labels) for the Mi Router 4C / 4A.
+# model_safety() still guards every write so a wrong-board image is refused.
+TARGETS = [("keenetic", "t_keenetic"), ("padavan", "t_padavan"),
            ("rollback", "t_rollback"), ("configure", "t_configure"),
-           ("backup", "t_backup"), ("breed", "t_breed")],
-    "3c": [("openwrt_3c", "t_openwrt_3c"), ("padavan_3c", "t_padavan_3c"),
-           ("rollback", "t_rollback"), ("backup", "t_backup"), ("breed", "t_breed")],
-}
+           ("backup", "t_backup"), ("breed", "t_breed")]
 
 def _ellip(s, n):
     """Trim a string to n characters with a trailing … so a long status never
@@ -87,6 +81,8 @@ class App:
         self.tx = []            # [(widget, key)] for live retranslation
         self.busy = False
         self.state = None
+        # last NIC reachability verdict: None / "wired" / "wifi_only" / "none"
+        self._nic_verdict = None
         os.makedirs(OUT_DIR, exist_ok=True)
         self.log = Logger(LOG_DIR)
         self.log.set_sink(lambda lvl, txt: self.q.put((lvl, txt)))
@@ -264,11 +260,20 @@ class App:
         self.root.after_idle(self._reflow_bar)
 
         # --- log pinned just above the action bar (fixed, modest height)
+        # The cards above sit inside the scroll canvas, so their right edge is
+        # inset by the scrollbar gutter (~17px) PLUS their own 16px padding. Match
+        # that on the right here so the log box and its Clear button line up with
+        # the cards instead of poking out past them.
         logwrap = tk.Frame(body, bg=C_CANVAS)
-        logwrap.pack(side="bottom", fill="x", padx=16, pady=(2, 8))
-        self.lbl_log = self._lbl(logwrap, "log", bg=C_CANVAS, fg=C_MUT,
+        logwrap.pack(side="bottom", fill="x", padx=(16, 16 + 17), pady=(2, 8))
+        loghead = tk.Frame(logwrap, bg=C_CANVAS)
+        loghead.pack(fill="x", pady=(2, 8))
+        self.lbl_log = self._lbl(loghead, "log", bg=C_CANVAS, fg=C_MUT,
                                  font=(FONT, 10, "bold"))
-        self.lbl_log.pack(anchor="w", pady=(0, 4))
+        self.lbl_log.pack(side="left", anchor="w")
+        self.btn_clearlog = self._btn(loghead, "clear_log", self._clear_log,
+                                      kind="ghost")
+        self.btn_clearlog.pack(side="right")
         logbox = tk.Frame(logwrap, bg="#0e1512", highlightbackground=C_BORDER,
                           highlightthickness=1)
         logbox.pack(fill="x")
@@ -302,6 +307,7 @@ class App:
         self.cmb_adapter = ttk.Combobox(c, state="readonly", width=46)
         self.cmb_adapter.pack(side="left", pady=2)
         self._btn(c, "refresh", self._refresh_adapters).pack(side="left", padx=6)
+        self._btn(c, "nic_test", self._on_nic_test).pack(side="left", padx=(0, 6))
         self._btn(c, "detect", self._on_detect, kind="accent").pack(side="left")
         self.chip = tk.Label(c, text="", bg=C_MUT, fg="#fff", font=(FONT, 9, "bold"),
                              padx=10, pady=3)
@@ -311,41 +317,36 @@ class App:
 
         # --- target card
         c = self._card(top, "sec_target")
-        # Device family first: the 4C and 3C take completely different images, so
-        # the user picks the board (Detect sets it too) and only its own targets
-        # show. The two buttons act like a segmented control.
-        self.family = tk.StringVar(value="4c")
-        famrow = tk.Frame(c, bg=C_CARD); famrow.pack(fill="x", pady=(0, 6))
-        self.lbl_family = self._lbl(famrow, "sec_family"); self.lbl_family.pack(side="left", padx=(0, 10))
-        self._fam_rbs = []
-        for val, key in [("4c", "fam_4c"), ("3c", "fam_3c")]:
-            rb = tk.Radiobutton(famrow, value=val, variable=self.family, bg=C_CARD,
-                                fg=C_INK, activebackground=C_CARD, selectcolor=C_CARD,
-                                indicatoron=False, width=18, bd=1, relief="ridge",
-                                font=(FONT, 10, "bold"), padx=8, pady=5, cursor="hand2",
-                                command=self._apply_family)
-            rb.pack(side="left", padx=(0, 6)); self.tx.append((rb, key))
-            self._fam_rbs.append(rb)
+        self.family = tk.StringVar(value="4c")   # kept for model_safety wiring
         self.target = tk.StringVar(value="keenetic")
         self._target_grid = tk.Frame(c, bg=C_CARD); self._target_grid.pack(fill="x")
-        self._target_rbs = []   # rebuilt per family by _apply_family()
+        self._target_rbs = []   # built by _apply_family()
 
-        # --- firmware card. The 4C rows and the 3C rows live in two frames; only
-        #     the picked family's frame is shown (_apply_family). The backup row is
-        #     shared (any 16 MB dump restores on either board).
+        # --- firmware card (Mi Router 4C / 4A images + the shared backup row).
         c = self._card(top, "sec_fw")
         self.fw_4c = tk.Frame(c, bg=C_CARD); self.fw_4c.pack(fill="x")
         self.p_base = self._filerow(self.fw_4c, "fw_base", assets.check_keenetic_base)
         self.p_env = self._filerow(self.fw_4c, "fw_env", assets.check_env_template)
         self.p_pad = self._filerow(self.fw_4c, "fw_pad", assets.check_padavan)
-        self.fw_3c = tk.Frame(c, bg=C_CARD)   # packed/forgotten by _apply_family
-        self.p_ow3c = self._filerow(self.fw_3c, "fw_ow3c", assets.check_openwrt)
-        self.p_pad3c = self._filerow(self.fw_3c, "fw_pad3c", assets.check_padavan)
         self.p_backup = self._filerow(c, "fw_backup", assets.check_full_image)
         fwbar = tk.Frame(c, bg=C_CARD); fwbar.pack(fill="x", pady=(6, 0))
         self.lbl_fw = self._lbl(fwbar, text="", fg=C_MUT, font=(FONT, 9))
         self.lbl_fw.pack(side="left")
         self._btn(fwbar, "fw_get", self._get_firmware, kind="ghost").pack(side="right")
+
+        # --- stock router password (needed to root a device that is STILL on the
+        #     stock Xiaomi firmware before flashing; both the 4C and the 3C need it,
+        #     so it lives in its own card that stays visible for either board - NOT
+        #     inside the KeeneticOS-only settings card, which is hidden for the 3C)
+        c = self.card_stok = self._card(top, "sec_stok")
+        gs = tk.Frame(c, bg=C_CARD); gs.pack(fill="x")
+        self.v_rpass = self._entry(gs, 0, 0, "f_rpass", "", secret=True, width=26)
+        self.lbl_stok_hint = self._lbl(c, "stok_hint", fg=C_MUT, font=(FONT, 9),
+                                       justify="left", wraplength=880)
+        self.lbl_stok_hint.pack(anchor="w", fill="x", pady=(6, 0))
+        # wrap the hint to the card width so it never runs off the right edge
+        c.bind("<Configure>",
+               lambda e, L=self.lbl_stok_hint: L.config(wraplength=max(220, e.width - 6)))
 
         # --- settings card (KeeneticOS config only; hidden for the 3C, which is
         #     set up in OpenWrt/Padavan's own web UI)
@@ -356,7 +357,6 @@ class App:
         self.v_host = self._entry(g, 1, 0, "f_host", "router")
         self.v_chan = self._entry(g, 1, 2, "f_chan", "1", width=8)
         self.v_admin = self._entry(g, 2, 0, "f_admin", "", secret=True)
-        self.v_rpass = self._entry(g, 2, 2, "f_rpass", "", secret=True)
         mf = tk.Frame(c, bg=C_CARD); mf.pack(fill="x", pady=(8, 0))
         self.lbl_mode = self._lbl(mf, "mode"); self.lbl_mode.pack(side="left")
         self.v_mode = tk.StringVar(value="router")
@@ -499,6 +499,9 @@ class App:
             g.destroy()
             self._guide(geometry=geo)
 
+    def _clear_log(self):
+        self.txt.delete("1.0", "end")
+
     def _reflow_bar(self, width=None):
         # Lay the action-bar buttons left-to-right, wrapping to a new row when
         # the next button wouldn't fit. The right group (progress) sits on row 0.
@@ -550,15 +553,11 @@ class App:
             self.chip.config(text="", bg=C_MUT)
 
     def _apply_family(self, fam=None):
-        """Show only the chosen board family's targets + firmware rows. Called by
-        the 4C/3C buttons and by Detect (which passes the detected family). The 4C
-        and 3C take different images, so this is what keeps a 3C from ever being
-        offered a 4C image in the first place (model_safety is the second guard)."""
-        fam = fam if fam in FAMILY_TARGETS else self.family.get()
-        if fam not in FAMILY_TARGETS:
-            fam = "4c"
-        self.family.set(fam)
-        # rebuild the target radios for this family
+        """Build the Mi Router 4C / 4A target radios and show its firmware rows.
+        Kept as a single call (Detect also calls it) now that only the 4C family
+        remains; model_safety() still guards every write."""
+        self.family.set("4c")
+        # rebuild the target radios
         for rb in self._target_rbs:
             try:
                 rb.destroy()
@@ -566,7 +565,7 @@ class App:
                 pass
         self.tx = [(w, k) for (w, k) in self.tx if w not in self._target_rbs]
         self._target_rbs = []
-        opts = FAMILY_TARGETS[fam]
+        opts = TARGETS
         if self.target.get() not in [v for v, _ in opts]:
             self.target.set(opts[0][0])
         for i, (val, key) in enumerate(opts):
@@ -576,23 +575,10 @@ class App:
                                 highlightthickness=0, bd=0)
             rb.grid(row=i // 2, column=i % 2, sticky="w", padx=4, pady=3)
             self.tx.append((rb, key)); self._target_rbs.append(rb)
-        # firmware rows + the KeeneticOS-only settings card (deterministic re-pack)
-        if fam == "3c":
-            self.fw_4c.pack_forget(); self.card_cfg.wrap.pack_forget()
-            self.fw_3c.pack(fill="x", before=self.p_backup.row)
-        else:
-            self.fw_3c.pack_forget()
-            self.fw_4c.pack_forget(); self.fw_4c.pack(fill="x", before=self.p_backup.row)
-            self.card_cfg.wrap.pack_forget()
-            self.card_cfg.wrap.pack(fill="x", padx=16, pady=(0, 10))
-        # segmented-control look: highlight the active board button
-        for rb in self._fam_rbs:
-            on = rb.cget("value") == fam
-            rb.config(relief=("sunken" if on else "ridge"),
-                      bg=(C_ACCENT if on else C_CARD),
-                      fg=("#ffffff" if on else C_INK),
-                      selectcolor=(C_ACCENT if on else C_CARD),
-                      activebackground=(C_ACCENT if on else C_CARD))
+        # firmware rows + the KeeneticOS settings card
+        self.fw_4c.pack_forget(); self.fw_4c.pack(fill="x", before=self.p_backup.row)
+        self.card_cfg.wrap.pack_forget()
+        self.card_cfg.wrap.pack(fill="x", padx=16, pady=(0, 10))
         self.retranslate()
 
     # ---------------------------------------------------------------- helpers
@@ -609,13 +595,82 @@ class App:
         i = self.cmb_adapter.current()
         return self._adapters[i]["name"] if 0 <= i < len(self._adapters) else None
 
+    # ---------------------------------------------------------------- NIC test
+    def _nic_probe(self):
+        """From every adapter that holds an IP, try to reach the router. A PC can
+        have the router on a cable AND reach 192.168.1.1 over Wi-Fi (home gateway),
+        so this tells the two apart. Runs in a worker thread (blocking I/O)."""
+        adapters = net.list_all_adapters()
+        wired = wifi = None
+        for a in adapters:
+            if not a.get("ipv4"):
+                continue
+            ok, rip = net.adapter_reaches_router(a["ipv4"])
+            if not ok:
+                continue
+            if a["kind"] == "wired" and wired is None:
+                wired = (a, rip)
+            elif a["kind"] == "wifi" and wifi is None:
+                wifi = (a, rip)
+        return {"adapters": adapters, "wired": wired, "wifi": wifi}
+
+    def _on_nic_test(self):
+        if self.busy:
+            return
+        self._run(lambda: self._nic_worker(report=True))
+
+    def _nic_worker(self, report=True):
+        res = self._nic_probe()
+        self.root.after(0, lambda: self._nic_report(res, report))
+
+    def _select_wired(self, name):
+        """Point the adapter combobox at the wired NIC that reached the router."""
+        for i, a in enumerate(self._adapters):
+            if a["name"] == name:
+                self.cmb_adapter.current(i)
+                return True
+        # not in the (wired-only) list yet -> rebuild and try once more
+        self._refresh_adapters()
+        for i, a in enumerate(self._adapters):
+            if a["name"] == name:
+                self.cmb_adapter.current(i)
+                return True
+        return False
+
+    def _nic_report(self, res, report):
+        """Apply a probe result: on a wired hit select that NIC and go green; when
+        the router answers ONLY over Wi-Fi, go red and (the owner's rule) refuse to
+        flash -- a Wi-Fi link can drop mid-write and brick the device."""
+        if res["wired"]:
+            a, rip = res["wired"]
+            self._nic_verdict = "wired"
+            self._select_wired(a["name"])
+            self.chip.config(text=self.t("nic_ok"), bg=C_ACCENT)
+            self.log.ok(f"router reachable on cable: {a['name']} -> {rip}")
+            if report:
+                messagebox.showinfo(
+                    APP, self.t("nic_found_wired").format(name=a["name"], ip=rip))
+        elif res["wifi"]:
+            a, rip = res["wifi"]
+            self._nic_verdict = "wifi_only"
+            self.chip.config(text=self.t("nic_wifi"), bg=C_DANGER)
+            self.log.warn(f"router reachable only over Wi-Fi ({a['name']} -> {rip}) "
+                          f"-- flashing blocked, a cable is required")
+            if report:
+                messagebox.showwarning(APP, self.t("nic_only_wifi").format(ip=rip))
+        else:
+            self._nic_verdict = "none"
+            self.chip.config(text=self.t("nic_none"), bg=C_MUT)
+            self.log.info("router not reachable from any adapter yet")
+            if report:
+                messagebox.showwarning(APP, self.t("nic_none_msg"))
+
     # ---------------------------------------------------------------- firmware
     def _autofill_firmware(self):
         """Fill the firmware paths from the 'firmware' folder next to the program,
         so a bundled release needs zero browsing."""
         found = fw.discover()
         slot_to_var = {"keenetic": self.p_base, "padavan": self.p_pad,
-                       "openwrt_3c": self.p_ow3c, "padavan_3c": self.p_pad3c,
                        "backup": self.p_backup}
         n = 0
         for slot, var in slot_to_var.items():
@@ -633,9 +688,8 @@ class App:
             return
         dest = fw.firmware_dir()
 
-        # download only the picked board's images (+ the shared backup)
-        slots = (("openwrt_3c", "padavan_3c", "backup") if self.family.get() == "3c"
-                 else ("keenetic", "padavan", "backup"))
+        # the 4C / 4A images + the backup
+        slots = ("keenetic", "padavan", "backup")
 
         def work():
             for slot in slots:
@@ -721,13 +775,23 @@ class App:
         self._run(lambda: self._detect_worker(ad))
 
     def _detect_worker(self, ad):
+        # First work out where the router actually answers -- cable vs Wi-Fi. The
+        # probe is blocking (runs here in the worker); applying it touches widgets,
+        # so that part is marshalled onto the Tk main loop.
+        res = self._nic_probe()
+
+        def apply_nic():
+            self._nic_report(res, report=False)
+            if self._nic_verdict == "wifi_only":
+                messagebox.showwarning(
+                    APP, self.t("nic_only_wifi").format(ip="192.168.1.1"))
+        self.root.after(0, apply_nic)
+
         st = dev.detect(ad, self.log)
         self.state = st
         fam = st.get("family")
 
         def done():
-            # Detect knows the board -> switch the GUI to its family so only the
-            # right images are offered (a 3C never sees the 4C's KeeneticOS).
             if fam and fam != self.family.get():
                 self._apply_family(fam)
                 self.log.info(f"device family set to {dev.FAMILIES[fam]['label']}")
@@ -746,6 +810,17 @@ class App:
         ad = self._adapter()
         if not ad:
             messagebox.showwarning(APP, self.t("pick_adapter")); return
+
+        # Flashing must run over a cable. If the last probe found the router ONLY
+        # on Wi-Fi, refuse -- a dropped Wi-Fi link mid-write bricks the device.
+        if self._nic_verdict == "wifi_only":
+            messagebox.showerror(APP, self.t("nic_block_wifi")); return
+        # The chosen adapter must have a live link (cable plugged in). Breed gives
+        # link-up with no IP yet, so we check the link, not the address.
+        sel = next((a for a in self._adapters if a["name"] == ad), None)
+        if sel and sel["status"].lower() != "up":
+            messagebox.showerror(APP, self.t("nic_no_link")); return
+
         tgt = self.target.get()
         cfg = self._collect_cfg()
         rpass = self.v_rpass.get().strip()
@@ -760,14 +835,6 @@ class App:
             ok, why = assets.check_padavan(self.p_pad.get().strip())
             if not ok:
                 messagebox.showerror(APP, self.t("err_pad") + why); return
-        if tgt == "openwrt_3c":
-            ok, why = assets.check_openwrt(self.p_ow3c.get().strip())
-            if not ok:
-                messagebox.showerror(APP, self.t("err_ow3c") + why); return
-        if tgt == "padavan_3c":
-            ok, why = assets.check_padavan(self.p_pad3c.get().strip())
-            if not ok:
-                messagebox.showerror(APP, self.t("err_pad3c") + why); return
         if tgt == "rollback":
             ok, why = assets.check_full_image(self.p_backup.get().strip())
             if not ok:
@@ -907,31 +974,33 @@ class App:
         win.wait_window()
         return choice["v"]
 
-    def _ask_login_failed(self):
+    def _ask_login_failed(self, kind="keenetic"):
         """Show the 'couldn't log in -> reset the router' help, from a worker
-        thread. Informational (one OK button); blocks until acknowledged."""
+        thread. Informational (one OK button); blocks until acknowledged.
+        kind='stock' tunes the steps for a still-stock Xiaomi (Mi WiFi setup)."""
         ev = threading.Event()
         def show():
             try:
-                self._factory_reset_dialog()
+                self._factory_reset_dialog(kind)
             finally:
                 ev.set()
         self.root.after(0, show)
         ev.wait()
 
-    def _factory_reset_dialog(self):
+    def _factory_reset_dialog(self, kind="keenetic"):
         """Illustrated help shown when the unit's admin password isn't known: how to
         type the current one, or factory-reset the router. Runs on the Tk main
         thread, blocks with wait_window."""
+        pfx = "frs_" if kind == "stock" else "fr_"
         win = tk.Toplevel(self.root)
-        win.title(self.t("fr_title")); win.configure(bg=C_CANVAS)
+        win.title(self.t(pfx + "title")); win.configure(bg=C_CANVAS)
         win.minsize(540, 540); win.transient(self.root)
         self._center(win, 600, 580)
 
         hb = tk.Frame(win, bg=C_DANGER); hb.pack(fill="x")
-        tk.Label(hb, text="⚠  " + self.t("fr_title"), bg=C_DANGER, fg="#ffffff",
+        tk.Label(hb, text="⚠  " + self.t(pfx + "title"), bg=C_DANGER, fg="#ffffff",
                  font=(FONT, 15, "bold"), anchor="w").pack(fill="x", padx=18, pady=(14, 2))
-        tk.Label(hb, text=self.t("fr_intro"), bg=C_DANGER, fg="#ffe3e5", anchor="w",
+        tk.Label(hb, text=self.t(pfx + "intro"), bg=C_DANGER, fg="#ffe3e5", anchor="w",
                  wraplength=556, justify="left", font=(FONT, 9)).pack(
                      fill="x", padx=18, pady=(0, 14))
 
@@ -945,7 +1014,7 @@ class App:
             badge = tk.Label(row, text=str(i), bg=C_ACCENT, fg="#ffffff",
                              font=(FONT, 10, "bold"), width=2)
             badge.pack(side="left", padx=(0, 10), anchor="n")
-            tk.Label(row, text=self.t(f"fr_s{i}"), bg=C_CANVAS, fg=C_INK, anchor="w",
+            tk.Label(row, text=self.t(f"{pfx}s{i}"), bg=C_CANVAS, fg=C_INK, anchor="w",
                      justify="left", wraplength=476, font=(FONT, 10)).pack(
                          side="left", fill="x", expand=True)
 
@@ -966,8 +1035,7 @@ class App:
         """Run the model safety check before a destructive flash. Returns True to
         proceed. Blocks (False) on an unknown/absent board; warns-and-asks on a
         model we're not sure about."""
-        if tgt not in ("keenetic", "padavan", "openwrt_3c", "padavan_3c",
-                       "rollback", "breed"):
+        if tgt not in ("keenetic", "padavan", "rollback", "breed"):
             return True
         v = flows.model_safety(ad, tgt, self.log)
         if v["level"] == "block":
@@ -989,10 +1057,6 @@ class App:
                                                self.p_env.get().strip() or None, rpass, cfg, self.log)
             elif tgt == "padavan":
                 ok = flows.convert_to_padavan(ad, OUT_DIR, self.p_pad.get().strip(), rpass, log=self.log)
-            elif tgt == "openwrt_3c":
-                ok = flows.convert_to_openwrt(ad, OUT_DIR, self.p_ow3c.get().strip(), rpass, log=self.log)
-            elif tgt == "padavan_3c":
-                ok = flows.convert_to_padavan(ad, OUT_DIR, self.p_pad3c.get().strip(), rpass, log=self.log)
             elif tgt == "rollback":
                 ok = flows.rollback_to_stock(ad, OUT_DIR, self.p_backup.get().strip(),
                                              self.v_pure.get(), rpass, self.log)
@@ -1005,8 +1069,7 @@ class App:
             elif tgt == "breed":
                 ok = flows.install_breed_on_stock(ad, rpass, self.log)
             # post-flash verification screen for the flows that change firmware/config
-            if ok and tgt in ("keenetic", "padavan", "openwrt_3c", "padavan_3c",
-                              "rollback", "configure"):
+            if ok and tgt in ("keenetic", "padavan", "rollback", "configure"):
                 res = flows.verify_device(ad, tgt, cfg, self.log)
                 self.root.after(0, lambda: self._verify_dialog(res))
         except Exception as e:

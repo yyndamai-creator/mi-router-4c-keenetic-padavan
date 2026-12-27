@@ -29,7 +29,23 @@ def install_breed_on_stock(adapter, router_pass, log):
     and reboot into Breed. No reset button needed."""
     log.step("STAGE: install Breed on stock Xiaomi")
     net.set_static(adapter, device.STOCK_PC)
+    # A stock Xiaomi can't be rooted until its first-time Mi WiFi setup is finished
+    # (before that it has no password at all). init_info.inited == 1 means set up.
+    info = device._probe_stock(device.STOCK_PC)
+    if info and str(info.get("inited")) != "1":
+        log.err("the router's first-time Mi WiFi setup isn't finished yet, so it has "
+                "NO password and cannot be rooted.")
+        log.err("Open http://192.168.31.1 in a browser, finish the setup wizard and "
+                "SET an admin password, then type that password here and retry.")
+        if LOGIN_FAILED_PROMPT is not None:
+            LOGIN_FAILED_PROMPT("stock")
+        return False
     if not exploit.root_device(device.STOCK_IP, device.STOCK_PC, router_pass, log=log):
+        # The stock web login was refused (wrong password, or the Mi WiFi setup
+        # wizard was never finished so there is no password yet). Show the same
+        # illustrated help the KeeneticOS path uses, tuned for a stock device.
+        if LOGIN_FAILED_PROMPT is not None:
+            LOGIN_FAILED_PROMPT("stock")
         return False
 
     log.step("staging busybox + pushing Breed over the root shell")
@@ -222,7 +238,7 @@ def convert_to_keenetic(adapter, out_dir, base_path, env_path, router_pass,
                     "Configure) again. If you don't know it, factory-reset the unit "
                     "first (hold RESET ~10 s while it is powered on), then retry.")
             if LOGIN_FAILED_PROMPT is not None:
-                LOGIN_FAILED_PROMPT()
+                LOGIN_FAILED_PROMPT("keenetic")
             return True
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
@@ -264,32 +280,6 @@ def convert_to_padavan(adapter, out_dir, padavan_path, router_pass,
                                skipboot=True, skipeeprom=True, log=log)
     log.ok("DONE: Padavan written. Finish setup in Padavan's own web UI "
            "(default usually http://192.168.1.1).")
-    return True
-
-
-# ---------------------------------------------------------------- to OpenWrt (3C)
-
-def convert_to_openwrt(adapter, out_dir, image_path, router_pass, log=None):
-    """Write an OpenWrt sysupgrade image through Breed (OS region only, keeping the
-    bootloader + EEPROM). Used for the Mi Router 3C, which has no KeeneticOS port.
-    The sysupgrade image is a uImage; Breed's 'reference' layout places it right."""
-    k = assets.keenetic_kind(image_path)   # uImage check doubles for OpenWrt
-    if k is None:
-        log.err("OpenWrt image invalid: uImage header missing"); return False
-    log.info(f"OpenWrt image type: {k}")
-
-    if not ensure_breed(adapter, router_pass, log):
-        return False
-
-    backup = os.path.join(out_dir, f"backup-{_stamp()}.bin")
-    if not breed.backup_full(backup, breed.PC_IP, log):
-        return False
-
-    if not breed.generic_firmware(image_path, breed.PC_IP, flash_layout="reference",
-                                  skipboot=True, skipeeprom=True, log=log):
-        return False
-    log.ok("DONE: OpenWrt written. On first boot it serves http://192.168.1.1 "
-           "(set a password there); LuCI is the web UI.")
     return True
 
 
@@ -340,7 +330,7 @@ def configure_keenetic(adapter, admin_pass, cfg, log):
             log.err("could not log in — type the unit's CURRENT admin password in "
                     "'Stock router password' and try again.")
             if LOGIN_FAILED_PROMPT is not None:
-                LOGIN_FAILED_PROMPT()
+                LOGIN_FAILED_PROMPT("keenetic")
             return False
         cli.apply(cfg["ssid"], cfg["wifi_pass"], cfg["hostname"],
                   mode=cfg.get("mode", "router"), channel=cfg.get("channel", "1"),
@@ -376,7 +366,6 @@ def verify_device(adapter, target, cfg=None, log=None):
     state = st["state"]
 
     want = {"keenetic": "keenetic", "padavan": "padavan",
-            "padavan_3c": "padavan", "openwrt_3c": "openwrt",
             "breed": "breed"}.get(target)
     # A freshly flashed unit reboots once after the first config, and Breed (the
     # bootloader) holds 192.168.1.1 for a few seconds on every boot - so a probe
@@ -441,10 +430,8 @@ def verify_device(adapter, target, cfg=None, log=None):
 # ---------------------------------------------------------------- model safety
 
 # Which board family each firmware target belongs to, and a human name for it.
-_TARGET_FAMILY = {"keenetic": "4c", "padavan": "4c",
-                  "openwrt_3c": "3c", "padavan_3c": "3c"}
-_TARGET_NAME = {"keenetic": "KeeneticOS", "padavan": "Padavan (4C)",
-                "openwrt_3c": "OpenWrt", "padavan_3c": "Padavan (3C)"}
+_TARGET_FAMILY = {"keenetic": "4c", "padavan": "4c"}
+_TARGET_NAME = {"keenetic": "KeeneticOS", "padavan": "Padavan (4C)"}
 
 
 def _family_targets_text(fam):
@@ -458,9 +445,9 @@ def model_safety(adapter, target, log=None):
     Returns {'level': 'ok'|'warn'|'block', 'model': str, 'state': str, 'msg': str}.
     'warn' = proceed only with an explicit confirm; 'block' = don't flash.
 
-    The key job is the FAMILY gate: an OS image for one board (4C KeeneticOS, 3C
-    OpenWrt, ...) written to another board bricks it, so a cross-family target is a
-    hard block, never a warning."""
+    The key job is matching the image to the board: an OS image written to the
+    wrong hardware bricks it, so an image for another model is a hard block, never
+    a warning."""
     st = device.detect(adapter, log)
     state, model = st["state"], (st.get("model") or "")
     fam = st.get("family")
@@ -507,8 +494,8 @@ def model_safety(adapter, target, log=None):
             return {"level": "warn", "model": title, "state": state,
                     "msg": f"Breed is up but the exact model couldn't be read from its "
                            f"banner ('{title}'). Make SURE the {_TARGET_NAME.get(target, target)} "
-                           f"image is for THIS router - a 4C image bricks a 3C and the "
-                           f"other way round."}
+                           f"image is for THIS router - an image for another model "
+                           f"bricks it."}
         return {"level": "ok", "model": title, "state": state, "msg": ""}
 
     return {"level": "ok", "model": model, "state": state, "msg": ""}

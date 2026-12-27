@@ -65,18 +65,24 @@ def backup_full(out_path, src_ip=PC_IP, log=None):
 
 
 def _upload(fields, files, src_ip, log):
+    """Returns (ok, body, reached). 'reached' tells the two failure kinds apart:
+    the device answered but with an odd page (reached=True, caller can still try
+    the trigger - some data clearly got there), vs. the POST never connected at
+    all (reached=False - the device was mid-reboot/unreachable, so NOTHING was
+    uploaded and triggering a write next would flash whatever Breed already had
+    staged, not our image)."""
     s = net.http_session(src_ip)
     try:
         r = s.post(f"http://{BREED_IP}/upload.html", data=fields, files=files, timeout=300)
         body = r.text
     except Exception as e:
         if log: log.err(f"upload failed: {e}")
-        return False, ""
+        return False, "", False
     ok = bool(re.search(r"md5|checksum|confirm|fullflash|firmware", body, re.I))
     if log:
         m = re.search(r"\b([0-9a-f]{32})\b", body)
         log.ok(f"confirm page received" + (f", md5 {m.group(1)}" if m else ""))
-    return ok, body
+    return ok, body, True
 
 
 def _trigger(src_ip, log):
@@ -106,7 +112,11 @@ def fullflash(image_path, src_ip=PC_IP, skipboot=True, skipeeprom=False, log=Non
         fields["skipeeprom"] = "1"
     with open(image_path, "rb") as fh:
         files = {"fullflash_file": ("image.bin", fh, "application/octet-stream")}
-        ok, _ = _upload(fields, files, src_ip, log)
+        ok, _, reached = _upload(fields, files, src_ip, log)
+    if not reached:
+        if log: log.err("upload never reached the device - NOT triggering a write "
+                        "(it was probably mid-reboot; wait for it to settle and retry)")
+        return False
     if not ok:
         if log: log.warn("confirm page unexpected; triggering write anyway")
     _trigger(src_ip, log)
@@ -127,7 +137,11 @@ def generic_firmware(fw_path, src_ip=PC_IP, flash_layout="reference",
         fields["skipeeprom"] = "1"
     with open(fw_path, "rb") as fh:
         files = {"fw_file": ("firmware.bin", fh, "application/octet-stream")}
-        ok, _ = _upload(fields, files, src_ip, log)
+        ok, _, reached = _upload(fields, files, src_ip, log)
+    if not reached:
+        if log: log.err("upload never reached the device - NOT triggering a write "
+                        "(it was probably mid-reboot; wait for it to settle and retry)")
+        return False
     if not ok:
         if log: log.warn("confirm page unexpected; triggering write anyway")
     _trigger(src_ip, log)
@@ -141,6 +155,9 @@ def write_bootloader(breed_image_path, src_ip=PC_IP, log=None):
               "skipeeprom": "1", "submit": "Upload"}
     with open(breed_image_path, "rb") as fh:
         files = {"boot_file": ("boot.bin", fh, "application/octet-stream")}
-        ok, _ = _upload(fields, files, src_ip, log)
+        ok, _, reached = _upload(fields, files, src_ip, log)
+    if not reached:
+        if log: log.err("upload never reached the device - NOT writing the bootloader")
+        return False
     _trigger(src_ip, log)
     return True

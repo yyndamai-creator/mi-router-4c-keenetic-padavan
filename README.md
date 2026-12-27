@@ -5,11 +5,11 @@ stock firmware — and back to stock when you want. Plug the router in, pick wha
 you want, press START. No soldering, no serial cable.
 
 - **Mi Router 4C** (R4CM / KN-1310) and its 4A / R4AC siblings → **KeeneticOS
-  5.2.2**, **OpenWrt / ImmortalWrt** or **Padavan**.
-- **Mi Router 3C** (R3L) → **OpenWrt** (official) or **Padavan** (community build).
+  5.2.2** or **Padavan** — and back to **stock** (or any full 16 MB image) when
+  you want.
 
-Pick the board at the top — or just hit **Detect** and the app sets it for you —
-and it only ever offers the images that are right for that model.
+Hit **Detect** and the app reads the device and only ever offers the images that
+are right for it.
 
 **Languages:** English · [Русский](README.ru.md) · [Türkçe](README.tr.md)
 
@@ -31,8 +31,8 @@ window. It does the boring, error-prone parts the same way every time.
 ## What it does
 
 - **Convert to KeeneticOS 5.2.2** — the community KN-2212 build.
-- **Convert to OpenWrt / ImmortalWrt / Padavan** — any image for this hardware.
-- **Roll back to stock** (or any full backup you have).
+- **Convert to Padavan** — the 4C's alternative custom firmware.
+- **Roll back to stock** (or any full 16 MB backup / image you have).
 - **Configure an existing KeeneticOS unit** over the CLI (handy when the web
   panel is blocked on the LAN port).
 - **Full 16 MB backup** at any time.
@@ -46,6 +46,10 @@ window. It does the boring, error-prone parts the same way every time.
   on a green/red screen, whether the expected state / hostname / SSID stuck.
 - **Model safety check** — before START it checks the device is compatible with
   this tool, and warns or stops you on anything risky.
+- **Cable / NIC check** — a PC can reach `192.168.1.1` over both Wi-Fi and the
+  cable, so the app tests which adapter actually reaches the router, auto-selects
+  the wired one, and **refuses to flash if the router is only on Wi-Fi** (a
+  dropped Wi-Fi link mid-write bricks the board).
 
 It keeps each router's **own MAC address and Wi-Fi calibration** (the per-unit
 RF-EEPROM) instead of cloning someone else's, so Wi-Fi range stays normal. It
@@ -55,15 +59,12 @@ the clock/NTP.
 
 ## Supported hardware
 
-Two MediaTek **MT7628** families (both 16 MB flash, 2.4 GHz). They share the same
-Breed bootloader, but their OS images are **not** interchangeable — a 4C image on
-a 3C (or the other way round) bricks the board, so the app keeps them strictly
-apart and blocks a cross-flash before it writes anything.
+The MediaTek **MT7628** Mi Router 4C family (16 MB flash, 2.4 GHz):
 
 - **Mi Router 4C** — R4CM / KN-1310, plus 4A 100M, R4AC and friends.
-  Targets: KeeneticOS 5.2.2, OpenWrt / ImmortalWrt, Padavan.
-- **Mi Router 3C** — R3L. There is **no** KeeneticOS port for the 3C, so its
-  targets are OpenWrt (the official firmware) and Padavan (a community build).
+  Targets: KeeneticOS 5.2.2 or Padavan, with a roll-back to stock (or any full
+  16 MB image). Only images for this hardware are offered, and a wrong image is
+  blocked before anything is written.
 
 Don't point it at an AC/gigabit model — different chip.
 
@@ -73,7 +74,8 @@ Don't point it at an AC/gigabit model — different chip.
    The `firmware/` folder is already filled in, so there's nothing to hunt for.
 2. Run `XiaomiFlashStudio.exe` **as Administrator** (it changes network settings).
 3. Plug the router into a **LAN** port of your PC with an Ethernet cable.
-4. Pick the wired adapter at the top → **Detect device**.
+4. Pick the wired adapter at the top → **Detect device** (or **Test NICs** to
+   confirm the router is reached over the cable, not Wi-Fi).
 5. Choose what you want (e.g. *Convert to KeeneticOS*), set the Wi-Fi name and
    password, and press **START**.
 6. When it's done, press **Finish & restore my internet**.
@@ -90,7 +92,7 @@ byte-for-byte the one we built, compare the `.sha256` next to the ZIP; the ZIP
 also contains a `SHA256SUMS.txt` with a hash for every file inside. In PowerShell:
 
 ```powershell
-Get-FileHash .\XiaomiFlashStudio-1.2.0-win64.zip -Algorithm SHA256
+Get-FileHash .\XiaomiFlashStudio-1.4.0-win64.zip -Algorithm SHA256
 ```
 
 If it matches the `.sha256` file, the download is intact. Every release is built
@@ -122,21 +124,17 @@ anything:
 
 - **KeeneticOS 5.2.2** (community KN-2212 build) — the 4C's main target.
 - **Padavan 3.4.3.9** (MI-4C) — the 4C's alternative custom firmware.
-- **OpenWrt 24.10.5** (`xiaomi_miwifi-3c`) — the 3C's official firmware.
-- **Padavan** (MI-3C) — the 3C's community build.
 - **Stock MiWiFi 2.14.506** (Chinese) — to roll a converted 4C back.
 
 The images aren't committed to this repo (they're third-party builds), but they
 **are mirrored on this project's own [`firmware-assets`](../../releases/tag/firmware-assets)
 release**, so the download keeps working even if an upstream repo moves or removes
 its files. The tool pulls from our mirror first and falls back to the original
-sources — the [xiv3r Mi-4C image repo](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder),
-[irisvn Padavan repo](https://github.com/irisvn/Xiaomi-Padavan),
-[OpenWrt downloads](https://downloads.openwrt.org) and the
-[minax007 Mi-3C Padavan repo](https://github.com/minax007/XIAOMI_MI-3C_Padavan) —
+sources — the [xiv3r Mi-4C image repo](https://github.com/xiv3r/Xiaomi-Router-4C-OpenWRT-Image-Builder)
+and the [irisvn Padavan repo](https://github.com/irisvn/Xiaomi-Padavan) —
 checking the SHA-256 whichever source answers. Running from source?
 `tools\fetch-firmware.ps1` downloads the same set. You can still point any field at
-your own OpenWrt / ImmortalWrt or backup image instead.
+your own full 16 MB backup or image instead.
 
 ## How it works (short version)
 
@@ -164,14 +162,14 @@ tool puts your network back to normal when you press Finish.
 ## Credits & licence
 
 Built on the work of the people who figured the hard parts out: **Breed** by
-hackpascal, the **OpenWRTInvasion** exploit, **OpenWrt / ImmortalWrt**, the
-**xiv3r** Mi-4C image builder, and the **minax007** Mi-3C Padavan build. See
+hackpascal, the **OpenWRTInvasion** exploit, the **xiv3r** Mi-4C image builder,
+and the **irisvn** Padavan build. See
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Licensed under **GPL-3.0** — see [LICENSE](LICENSE).
 
 ---
 
-<sub>Keywords: Xiaomi Mi Router 4C / 3C firmware flash tool, R4CM KN-1310, R3L,
-MT7628, KeeneticOS 5.2.2, OpenWrt, ImmortalWrt, Padavan, Breed bootloader, convert
-stock to Keenetic / OpenWrt, Mi Router 3C OpenWrt, Windows GUI, no soldering.</sub>
+<sub>Keywords: Xiaomi Mi Router 4C firmware flash tool, R4CM KN-1310, 4A R4AC,
+MT7628, KeeneticOS 5.2.2, Padavan, Breed bootloader, convert stock to Keenetic,
+roll back to stock, Windows GUI, no soldering.</sub>

@@ -68,6 +68,54 @@ def list_wired_adapters():
     return res
 
 
+def list_all_adapters():
+    """Return [{'name','status','mac','ipv4','kind'}] for EVERY physical adapter
+    (wired + Wi-Fi), so the NIC test can tell the user whether the router is seen
+    on a cable or only over Wi-Fi. kind is 'wired' | 'wifi' | 'other'."""
+    rc, out = _ps(
+        "Get-NetAdapter -Physical | ForEach-Object { "
+        "$ip=(Get-NetIPAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4 "
+        "-ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress; "
+        "'{0}|{1}|{2}|{3}|{4}|{5}' -f $_.Name,$_.Status,$_.MacAddress,$ip,"
+        "$_.MediaType,$_.PhysicalMediaType }")
+    res = []
+    for line in out.splitlines():
+        line = line.strip()
+        if not line or "|" not in line:
+            continue
+        parts = (line.split("|") + [""] * 6)[:6]
+        name, status, mac, ipv4, media, phys = parts
+        blob = f"{name} {media} {phys}".lower()
+        if "802.11" in blob or "wireless" in blob or "wi-fi" in blob or "wifi" in blob:
+            kind = "wifi"
+        elif media == "802.3" or "ethernet" in name.lower():
+            kind = "wired"
+        else:
+            kind = "other"
+        res.append({"name": name, "status": status, "mac": mac,
+                    "ipv4": ipv4, "kind": kind})
+    return res
+
+
+# Router IPs this tool ever talks to: Breed/KeeneticOS/Padavan at .1.1, the stock
+# Xiaomi at .31.1. The NIC test probes these from each adapter's own source IP.
+ROUTER_IPS = ("192.168.1.1", "192.168.31.1")
+
+
+def adapter_reaches_router(src_ipv4, router_ips=ROUTER_IPS,
+                           ports=(80, 443, 23, 22), timeout=1.2):
+    """From a given local source IP, try a TCP connect to each router IP/port.
+    Returns (True, router_ip) on the first success, else (False, None). Only
+    meaningful when the adapter already holds an IP in the router's subnet."""
+    if not src_ipv4:
+        return False, None
+    for rip in router_ips:
+        for port in ports:
+            if port_open(rip, port, src_ipv4, timeout):
+                return True, rip
+    return False, None
+
+
 def set_static(adapter, ip, mask="255.255.255.0"):
     """Give the cabled adapter a static IP with NO gateway (so the Wi-Fi default
     route - hence internet - is left intact). Admin required."""
@@ -76,6 +124,9 @@ def set_static(adapter, ip, mask="255.255.255.0"):
     # ignoredefaultroutes keeps any later DHCP from stealing the default route
     _ps(f"Set-NetIPInterface -InterfaceAlias '{adapter}' -AddressFamily IPv4 "
         f"-IgnoreDefaultRoutes Enabled -ErrorAction SilentlyContinue")
+    # Windows briefly drops the address while it re-applies, so a socket bound to
+    # the new IP right after can fail (WinError 10049). Wait until it's bindable.
+    wait_src_ready(ip)
     return rc == 0, out
 
 
@@ -105,6 +156,46 @@ def pin_host_route(adapter, dest_ip):
 def unpin_host_route(dest_ip):
     _ps(f"Remove-NetRoute -DestinationPrefix '{dest_ip}/32' -Confirm:$false "
         f"-ErrorAction SilentlyContinue")
+
+
+# ----- Windows Firewall (temporary inbound allow) ---------------------------
+
+def fw_open_port(port, log=None):
+    """Open a temporary inbound rule so the router can connect BACK to our file
+    server. The cable network is usually 'Public', where Windows blocks inbound by
+    default - without this the router can't fetch busybox and telnet never comes up.
+    Adds BOTH a port rule and a program rule (the latter overrides any stale
+    per-app block left by a 'Cancel' on an earlier firewall prompt). Admin needed
+    (the app runs elevated). Returns the base rule name for fw_close_port."""
+    import sys
+    name = f"XiaomiFlashStudio-inbound-{port}"
+    _run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={name}"])
+    rc1, o1 = _run(["netsh", "advfirewall", "firewall", "add", "rule",
+                    f"name={name}", "dir=in", "action=allow", "protocol=TCP",
+                    f"localport={port}", "profile=any"])
+    exe = sys.executable or ""
+    pname = name + "-prog"
+    rc2 = None
+    if exe and exe.lower().endswith(".exe"):
+        _run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={pname}"])
+        rc2, _ = _run(["netsh", "advfirewall", "firewall", "add", "rule",
+                       f"name={pname}", "dir=in", "action=allow", "enable=yes",
+                       f"program={exe}", "profile=any"])
+    if log:
+        ok = (rc1 == 0)
+        if ok:
+            log.info(f"firewall: inbound allowed on port {port}"
+                     + (" + program rule" if rc2 == 0 else ""))
+        else:
+            log.warn(f"firewall rule may not have applied (netsh rc={rc1}); "
+                     f"if telnet fails, allow XiaomiFlashStudio manually. {o1.strip()[:120]}")
+    return name
+
+
+def fw_close_port(name):
+    if name:
+        _run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={name}"])
+        _run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={name}-prog"])
 
 
 def arp_mac(dest_ip, adapter=None):
