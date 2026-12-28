@@ -90,7 +90,7 @@ ZIP'in yanındaki `.sha256` değerini karşılaştır; ZIP içinde her dosyanın
 tutan bir `SHA256SUMS.txt` de var. PowerShell'de:
 
 ```powershell
-Get-FileHash .\XiaomiFlashStudio-1.4.0-win64.zip -Algorithm SHA256
+Get-FileHash .\XiaomiFlashStudio-1.4.1-win64.zip -Algorithm SHA256
 ```
 
 Çıkan değer `.sha256` dosyasındakiyle aynıysa dosya sağlamdır. Her sürüm zaten

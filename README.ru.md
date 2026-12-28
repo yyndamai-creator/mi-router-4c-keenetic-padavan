@@ -95,7 +95,7 @@ EXE не подписан платным сертификатом, поэтом�
 ZIP также есть `SHA256SUMS.txt` с хешем каждого файла. В PowerShell:
 
 ```powershell
-Get-FileHash .\XiaomiFlashStudio-1.4.0-win64.zip -Algorithm SHA256
+Get-FileHash .\XiaomiFlashStudio-1.4.1-win64.zip -Algorithm SHA256
 ```
 
 Если значение совпадает с файлом `.sha256`, загрузка цела. Каждый релиз

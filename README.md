@@ -92,7 +92,7 @@ byte-for-byte the one we built, compare the `.sha256` next to the ZIP; the ZIP
 also contains a `SHA256SUMS.txt` with a hash for every file inside. In PowerShell:
 
 ```powershell
-Get-FileHash .\XiaomiFlashStudio-1.4.0-win64.zip -Algorithm SHA256
+Get-FileHash .\XiaomiFlashStudio-1.4.1-win64.zip -Algorithm SHA256
 ```
 
 If it matches the `.sha256` file, the download is intact. Every release is built
