@@ -100,7 +100,8 @@ class RootTelnet:
             out += self._read(1.0)
         if verify:
             import hashlib
-            local_md5 = hashlib.md5(data).hexdigest()
+            # integrity check only: compare against the router's busybox md5sum
+            local_md5 = hashlib.md5(data, usedforsecurity=False).hexdigest()
             remote_md5 = self.md5(remote_path)
             ok = (remote_md5 == local_md5)
             if self.log:

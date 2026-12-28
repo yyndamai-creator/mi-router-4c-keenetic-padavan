@@ -75,7 +75,8 @@ def install_breed_on_stock(adapter, router_pass, log):
     rb = "/tmp/breed_rb.bin"
     t.run(f"dd if=/dev/{mtd['Bootloader'][0]} of={rb} bs={blen} count=1 2>/dev/null", 6)
     rb_md5 = t.md5(rb)
-    local_md5 = hashlib.md5(open(breed_path, "rb").read()).hexdigest()
+    # integrity check only: compare the flash read-back against the local file
+    local_md5 = hashlib.md5(open(breed_path, "rb").read(), usedforsecurity=False).hexdigest()
     if rb_md5 != local_md5:
         log.err(f"Breed readback mismatch (flash={rb_md5} file={local_md5}) - NOT rebooting")
         t.close(); return False

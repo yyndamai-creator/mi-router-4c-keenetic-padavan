@@ -30,7 +30,9 @@ def sha256(path):
 
 
 def md5(path_or_bytes):
-    h = hashlib.md5()
+    # MD5 is a file-integrity checksum only (compared against the vendor's and
+    # the router's own md5sum), never used to protect a secret.
+    h = hashlib.md5(usedforsecurity=False)
     if isinstance(path_or_bytes, (bytes, bytearray)):
         h.update(path_or_bytes)
     else:
